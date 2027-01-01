@@ -66,10 +66,23 @@ metas por rodada, lojinha de relíquias e chefões).
    +0.5 Mult por cadeia, Dominó Perfeito +15 Chips por dominó de metades
    iguais na linha, Curinga como bloco ★ que combina com qualquer valor
    e pontua o valor combinado, e `totalPairs` contando todos os pares.
-2. Adicionar fantasma de pouso + aviso de linha sem elo.
-3. Experimentar o modo calmo atrás de uma flag/melhoria.
-4. Testar a regra da linha travada como chefão do embaralhamento final.
-5. Lojinha com moedas usando o excesso de meta como moeda.
+2. ~~Adicionar fantasma de pouso + aviso de linha sem elo.~~ Feito:
+   fantasma tracejado na posição de pouso; se o pouso fecha linha(s)
+   sem nenhum elo, as linhas ganham hachura e um selo "SEM ELO!".
+3. ~~Experimentar o modo calmo atrás de uma flag/melhoria.~~ Feito:
+   botão MODO CALMO no menu, persistido em `localStorage`
+   (`dicefallCalm`); ligado, não há queda automática.
+4. ~~Testar a regra da linha travada como chefão do embaralhamento
+   final.~~ Feito: no embaralhamento final, linha completa sem elo
+   não limpa (elo vertical com linha cheia vizinha destrava as duas),
+   com aviso na tela de introdução.
+5. ~~Lojinha com moedas usando o excesso de meta como moeda.~~ Feito:
+   ao passar de embaralhamento, +3 moedas e +1 a cada 25 pts acima da
+   meta; depois da melhoria grátis, loja com 3 ofertas (preços por
+   tier 3/5/8/12), reroll por 1 moeda e compra múltipla com saldo.
+
+Itens 2–5 implementados em um único commit em 2026-12-31, a pedido do
+Thiago ("faça tudo e só comitê depois de pronto").
 
 Nada aqui muda a `main`: é uma branch de experimento para o Thiago
 avaliar ideia por ideia.

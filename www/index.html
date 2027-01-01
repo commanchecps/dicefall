@@ -62,6 +62,7 @@
                     <button id="btn-how-to" class="btn-domino btn-secondary">COMO JOGAR</button>
                     <button id="btn-collection" class="btn-domino btn-secondary">COLEÇÃO</button>
                     <button id="btn-lang-toggle" class="btn-domino btn-secondary">🌐 pt-BR</button>
+                    <button id="btn-calm-toggle" class="btn-domino btn-secondary" aria-pressed="false">MODO CALMO: DESLIGADO</button>
                 </div>
                 
                 <div class="credits">
@@ -87,6 +88,7 @@
             <div class="intro-panel">
                 <p id="intro-shuffle-target" class="intro-stat">Meta: 100 pts</p>
                 <p id="intro-shuffle-pieces" class="intro-stat">30 peças disponíveis</p>
+                <p id="intro-boss-warning" class="intro-stat boss-warning" style="display: none;">CHEFÃO: linha sem elo fica travada!</p>
             </div>
             <button id="btn-start-shuffle" class="btn-retro">JOGAR</button>
         </div>
@@ -96,6 +98,7 @@
             <h2 id="result-title" class="result-title-dramatic">EMBARALHAMENTO COMPLETO!</h2>
             <div class="result-panel">
                 <p id="result-details" class="result-stat">Pontuação: 0 / Meta: 0</p>
+                <p id="result-coins" class="result-stat coins-earned">+0 moedas</p>
             </div>
             <button id="btn-go-to-upgrades" class="btn-retro">MELHORIAS</button>
         </div>
@@ -107,6 +110,19 @@
                 <!-- Loaded dynamically via JS -->
             </div>
             <button id="btn-skip-upgrade" class="btn-retro btn-secondary">PULAR</button>
+        </div>
+
+        <!-- SHOP SCREEN -->
+        <div id="shop-screen" class="screen">
+            <h2 id="lbl-shop-title" class="screen-title">LOJINHA</h2>
+            <p id="shop-balance" class="shop-balance">Moedas: 0</p>
+            <div id="shop-cards-container" class="cards-container">
+                <!-- Loaded dynamically via JS -->
+            </div>
+            <div class="shop-actions">
+                <button id="btn-shop-reroll" class="btn-retro btn-secondary">RE-ROLAR (1)</button>
+                <button id="btn-shop-continue" class="btn-retro">CONTINUAR</button>
+            </div>
         </div>
 
         <!-- RUN COMPLETE SCREEN -->

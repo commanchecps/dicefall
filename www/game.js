@@ -189,7 +189,19 @@ const LANG = {
         recycle: 'RECICLAR',
         next: 'PRÓXIMA',
         startShuffle: 'JOGAR',
-        proceedToUpgrades: 'MELHORIAS'
+        proceedToUpgrades: 'MELHORIAS',
+        calmMode: 'MODO CALMO',
+        on: 'LIGADO',
+        off: 'DESLIGADO',
+        noLink: 'SEM ELO!',
+        bossLockedLine: 'CHEFÃO: linha sem elo fica travada!',
+        shop: 'LOJINHA',
+        coins: 'Moedas',
+        coinsEarned: '+{0} moedas',
+        reroll: 'RE-ROLAR',
+        continueGame: 'CONTINUAR',
+        sold: 'VENDIDO',
+        notEnoughCoins: 'SEM MOEDAS'
     },
     'en': {
         startRun: 'START RUN',
@@ -228,11 +240,33 @@ const LANG = {
         recycle: 'DISCARD',
         next: 'NEXT',
         startShuffle: 'PLAY',
-        proceedToUpgrades: 'UPGRADES'
+        proceedToUpgrades: 'UPGRADES',
+        calmMode: 'CALM MODE',
+        on: 'ON',
+        off: 'OFF',
+        noLink: 'NO LINK!',
+        bossLockedLine: 'BOSS: a line without a link stays locked!',
+        shop: 'SHOP',
+        coins: 'Coins',
+        coinsEarned: '+{0} coins',
+        reroll: 'REROLL',
+        continueGame: 'CONTINUE',
+        sold: 'SOLD',
+        notEnoughCoins: 'NO COINS'
     }
 };
 
 let currentLang = localStorage.getItem('dicefallLang') || 'pt-BR';
+
+// Modo calmo: sem queda automática, posicionamento no ritmo do jogador.
+let calmMode = localStorage.getItem('dicefallCalm') === '1';
+
+// Moedas da run (lojinha entre embaralhamentos)
+let runCoins = 0;
+let lastCoinsEarned = 0;
+let shopOffers = [];
+let shopSoldIds = new Set();
+const SHOP_PRICES = { common: 3, uncommon: 5, rare: 8, legendary: 12 };
 
 function t(key, ...args) {
     let str = LANG[currentLang][key] || LANG['pt-BR'][key] || key;
@@ -529,8 +563,12 @@ function getUnlockedUpgradesCount() {
 }
 
 // Upgrade selection logic
-function selectRandomUpgrades() {
-    const unlocked = ALL_UPGRADES.filter(isUpgradeUnlocked);
+function selectRandomUpgrades(excludeActive = false) {
+    let unlocked = ALL_UPGRADES.filter(isUpgradeUnlocked);
+    if (excludeActive) {
+        const fresh = unlocked.filter(u => !runState.activeUpgrades.includes(u.id));
+        if (fresh.length > 0) unlocked = fresh;
+    }
     const chosen = [];
     const pool = [...unlocked];
     
@@ -720,6 +758,11 @@ function showScreen(screenId, extraParam = null) {
     } else if (screenId === 'runFailed') {
         document.getElementById('run-failed-screen').classList.add('active');
         document.getElementById('defeat-score-val').innerText = padZero(runScore, 6);
+    } else if (screenId === 'shop') {
+        document.getElementById('shop-screen').classList.add('active');
+        shopOffers = selectRandomUpgrades(true);
+        shopSoldIds = new Set();
+        renderShop();
     } else if (screenId === 'collection') {
         document.getElementById('collection-screen').classList.add('active');
         renderCollection();
@@ -744,6 +787,7 @@ function updateLanguageTexts() {
     document.getElementById('btn-how-to').innerText = t('howToPlay');
     document.getElementById('btn-collection').innerText = t('collection');
     document.getElementById('btn-lang-toggle').innerText = `🌐 ${currentLang}`;
+    updateCalmButton();
     
     // HUD Labels
     document.getElementById('lbl-score').innerText = t('score');
@@ -767,6 +811,8 @@ function updateLanguageTexts() {
     // Cards and Screens headers
     document.getElementById('lbl-choose-upgrade').innerText = t('chooseUpgrade');
     document.getElementById('btn-skip-upgrade').innerText = t('skip');
+    document.getElementById('lbl-shop-title').innerText = t('shop');
+    document.getElementById('btn-shop-continue').innerText = t('continueGame');
     document.getElementById('btn-collection-back').innerText = t('backToMenu');
     
     document.getElementById('btn-start-shuffle').innerText = t('startShuffle');
@@ -805,6 +851,15 @@ function updateHowToPlayText() {
     }
 }
 
+// Botão do modo calmo no menu (persistido em localStorage)
+function updateCalmButton() {
+    const btn = document.getElementById('btn-calm-toggle');
+    if (!btn) return;
+    btn.innerText = `${t('calmMode')}: ${calmMode ? t('on') : t('off')}`;
+    btn.classList.toggle('calm-active', calmMode);
+    btn.setAttribute('aria-pressed', calmMode ? 'true' : 'false');
+}
+
 // Button Click Handlers
 function initButtonListeners() {
     document.getElementById('btn-start').addEventListener('click', () => {
@@ -823,6 +878,24 @@ function initButtonListeners() {
         showScreen('collection');
     });
     
+    document.getElementById('btn-calm-toggle').addEventListener('click', () => {
+        calmMode = !calmMode;
+        localStorage.setItem('dicefallCalm', calmMode ? '1' : '0');
+        updateCalmButton();
+    });
+
+    document.getElementById('btn-shop-reroll').addEventListener('click', () => {
+        if (runCoins < 1) return;
+        runCoins -= 1;
+        shopOffers = selectRandomUpgrades(true);
+        shopSoldIds = new Set();
+        renderShop();
+    });
+
+    document.getElementById('btn-shop-continue').addEventListener('click', () => {
+        proceedAfterShop();
+    });
+
     document.getElementById('btn-lang-toggle').addEventListener('click', () => {
         currentLang = currentLang === 'pt-BR' ? 'en' : 'pt-BR';
         localStorage.setItem('dicefallLang', currentLang);
@@ -1049,6 +1122,8 @@ function resetRunState() {
 function startNewRun() {
     resetRunState();
     runScore = 0;
+    runCoins = 0;
+    lastCoinsEarned = 0;
     currentShuffle = 0;
     
     showScreen('shuffleIntro');
@@ -1065,6 +1140,8 @@ function showShuffleResult() {
     } else {
         detailsEl.innerText = `Score: ${shuffleScore} / Target: ${s.target}`;
     }
+    const coinsEl = document.getElementById('result-coins');
+    if (coinsEl) coinsEl.innerText = t('coinsEarned', lastCoinsEarned);
 }
 
 // Render Shuffle Intro dramatic elements
@@ -1075,6 +1152,11 @@ function showShuffleIntro() {
     document.getElementById('intro-shuffle-title').innerText = shuffleName;
     document.getElementById('intro-shuffle-target').innerText = t('shuffleTarget', s.target);
     document.getElementById('intro-shuffle-pieces').innerText = t('shufflePieces', s.pieces + runState.bonusPieces);
+    const bossEl = document.getElementById('intro-boss-warning');
+    if (bossEl) {
+        bossEl.innerText = t('bossLockedLine');
+        bossEl.style.display = currentShuffle === 2 ? 'block' : 'none';
+    }
 }
 
 // Start Shuffle Gameplay
@@ -1598,6 +1680,25 @@ function checkCompletedLines() {
     
     if (rowsToClear.length > 0) {
         findAdjacentMatches();
+
+        // Chefão do embaralhamento final: linha completa sem elo fica
+        // travada. Só limpam as linhas que participam de algum elo
+        // (um elo vertical com linha cheia vizinha destrava as duas).
+        if (currentShuffle === 2) {
+            const linkedRows = new Set();
+            for (const pair of matchingPairs) {
+                if (rowsToClear.includes(pair.a.r)) linkedRows.add(pair.a.r);
+                if (rowsToClear.includes(pair.b.r)) linkedRows.add(pair.b.r);
+            }
+            rowsToClear = rowsToClear.filter(r => linkedRows.has(r));
+            if (rowsToClear.length === 0) {
+                matchingCells = [];
+                matchingPairs = [];
+                spawnPiece();
+                return;
+            }
+            findAdjacentMatches();
+        }
         
         if (matchingCells.length > 0) {
             isClearingAnimation = true;
@@ -1877,6 +1978,9 @@ function checkShuffleEnd() {
             // Passed Final Shuffle! Victory.
             endRun(true);
         } else {
+            // Moedas da lojinha: base 3 + 1 a cada 25 pts acima da meta
+            lastCoinsEarned = 3 + Math.floor((shuffleScore - s.target) / 25);
+            runCoins += lastCoinsEarned;
             // Passed Small or Big. Show results screen.
             showScreen('shuffleResult');
         }
@@ -1887,8 +1991,47 @@ function checkShuffleEnd() {
 }
 
 function proceedAfterUpgrade() {
+    // Depois da melhoria grátis, passa pela lojinha com moedas
+    showScreen('shop');
+}
+
+function proceedAfterShop() {
     currentShuffle++;
     showScreen('shuffleIntro');
+}
+
+// Lojinha entre embaralhamentos: 3 ofertas, preço por tier,
+// reroll por 1 moeda, pode comprar mais de uma com saldo.
+function renderShop() {
+    document.getElementById('shop-balance').innerText = `${t('coins')}: ${runCoins}`;
+    document.getElementById('btn-shop-reroll').innerText = `${t('reroll')} (1)`;
+    const container = document.getElementById('shop-cards-container');
+    container.innerHTML = '';
+
+    shopOffers.forEach(upgrade => {
+        const price = SHOP_PRICES[upgrade.tier] || 3;
+        const sold = shopSoldIds.has(upgrade.id);
+        const affordable = runCoins >= price;
+        const card = document.createElement('div');
+        card.className = `upgrade-card tier-${upgrade.tier}` + (sold ? ' sold' : '') + (!sold && !affordable ? ' cant-afford' : '');
+        const nameText = upgrade.name[currentLang] || upgrade.name['pt-BR'];
+        const descText = upgrade.desc[currentLang] || upgrade.desc['pt-BR'];
+        card.innerHTML = `
+            <div class="card-tier-label">${upgrade.tier.toUpperCase()}</div>
+            <div class="card-icon">${upgrade.icon}</div>
+            <h3 class="card-name">${nameText}</h3>
+            <p class="card-desc">${descText}</p>
+            <div class="card-price">${sold ? t('sold') : (affordable ? `${price} ${t('coins')}` : t('notEnoughCoins'))}</div>
+        `;
+        card.addEventListener('click', () => {
+            if (shopSoldIds.has(upgrade.id) || runCoins < price) return;
+            runCoins -= price;
+            shopSoldIds.add(upgrade.id);
+            applyUpgrade(upgrade);
+            renderShop();
+        });
+        container.appendChild(card);
+    });
 }
 
 function endRun(victory) {
@@ -2066,10 +2209,14 @@ function update(time = 0) {
             afterClear();
         }
     } else {
-        // Normal game drop physics
-        dropCounter += deltaTime;
-        if (dropCounter > dropInterval) {
-            movePieceDown();
+        // Normal game drop physics (modo calmo: sem queda automática)
+        if (!calmMode) {
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) {
+                movePieceDown();
+                dropCounter = 0;
+            }
+        } else {
             dropCounter = 0;
         }
     }
@@ -2134,7 +2281,12 @@ function draw() {
     }
     
     drawDominoOutlines();
-    
+
+    // Fantasma de pouso + aviso de linha sem elo
+    if (currentPiece && !isClearingAnimation) {
+        drawLandingGhost();
+    }
+
     // Draw falling piece
     if (currentPiece && !isClearingAnimation) {
         for (let r = 0; r < currentPiece.matrix.length; r++) {
@@ -2150,6 +2302,117 @@ function draw() {
     
     drawParticles();
     
+    ctx.restore();
+}
+
+// Simula o pouso da peça atual: posição final, linhas que fecham e
+// se existe pelo menos um elo (par igual ou curinga) nessas linhas.
+function getLandingInfo() {
+    if (!currentPiece) return null;
+    let ghostY = currentPiece.y;
+    while (!checkCollision(currentPiece, 0, ghostY - currentPiece.y + 1)) {
+        ghostY++;
+    }
+    const sim = board.map(row => row.slice());
+    for (let r = 0; r < currentPiece.matrix.length; r++) {
+        for (let c = 0; c < currentPiece.matrix[r].length; c++) {
+            const cell = currentPiece.matrix[r][c];
+            if (cell !== null && ghostY + r >= 0 && ghostY + r < ROWS) {
+                sim[ghostY + r][currentPiece.x + c] = cell;
+            }
+        }
+    }
+    const fullRows = [];
+    for (let r = 0; r < ROWS; r++) {
+        if (sim[r].every(cell => cell !== null)) fullRows.push(r);
+    }
+    let hasLink = false;
+    if (fullRows.length > 0) {
+        const rowsSet = new Set(fullRows);
+        const dirs = [[0, 1], [1, 0]];
+        if (runState.diagonalMatch) dirs.push([1, 1], [1, -1]);
+        outer:
+        for (const r of fullRows) {
+            for (let c = 0; c < COLS; c++) {
+                const cell = sim[r][c];
+                if (!cell) continue;
+                for (const [dr, dc] of dirs) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+                    if (!rowsSet.has(nr) && !runState.diagonalMatch) continue;
+                    const neighbor = sim[nr][nc];
+                    if (neighbor && (cell.val === neighbor.val || cell.wild || neighbor.wild)) {
+                        hasLink = true;
+                        break outer;
+                    }
+                }
+            }
+        }
+    }
+    return { ghostY, fullRows, hasLink };
+}
+
+function drawLandingGhost() {
+    const info = getLandingInfo();
+    if (!info) return;
+
+    // Aviso: linhas que fecham sem nenhum elo ganham hachura
+    if (info.fullRows.length > 0 && !info.hasLink) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 2;
+        for (const r of info.fullRows) {
+            const y = r * BLOCK_SIZE;
+            ctx.beginPath();
+            ctx.rect(0, y, COLS * BLOCK_SIZE, BLOCK_SIZE);
+            ctx.clip();
+            ctx.beginPath();
+            for (let x = -BLOCK_SIZE; x < COLS * BLOCK_SIZE + BLOCK_SIZE; x += 10) {
+                ctx.moveTo(x, y + BLOCK_SIZE);
+                ctx.lineTo(x + BLOCK_SIZE, y);
+            }
+            ctx.stroke();
+            ctx.restore();
+            ctx.save();
+        }
+        ctx.restore();
+
+        // Selo SEM ELO! no topo do tabuleiro
+        const label = t('noLink');
+        ctx.save();
+        ctx.font = '12px "Silkscreen", sans-serif';
+        const w = ctx.measureText(label).width + 16;
+        const x = (COLS * BLOCK_SIZE - w) / 2;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(x, 6, w, 22);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, 6, w, 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, COLS * BLOCK_SIZE / 2, 18);
+        ctx.restore();
+    }
+
+    // Fantasma: só contorno tracejado e preenchimento leve
+    if (info.ghostY === currentPiece.y) return;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    for (let r = 0; r < currentPiece.matrix.length; r++) {
+        for (let c = 0; c < currentPiece.matrix[r].length; c++) {
+            if (currentPiece.matrix[r][c] !== null) {
+                const px = (currentPiece.x + c) * BLOCK_SIZE;
+                const py = (info.ghostY + r) * BLOCK_SIZE;
+                ctx.fillRect(px + 1, py + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+                ctx.strokeRect(px + 1, py + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+            }
+        }
+    }
     ctx.restore();
 }
 
