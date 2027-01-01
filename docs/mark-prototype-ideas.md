@@ -189,3 +189,41 @@ congelada com gestos/pad/teclas tentando mover, giro pausado, Esc/P,
 pausa automática simulada, reiniciar/menu pela pausa, slide sem pausa,
 frames da fusão em retrato/paisagem), com prints e GIF do loop em
 `qa-v1.3/`.
+
+## Pad de controles cobrindo a tela (v1.4)
+
+Bug relatado pelo Thiago no Galaxy com a v1.3: "Não consigo mais jogar.
+A tela de controles usam a tela toda e não enxergo as peças". Nos prints
+emulados o pad aparecia compacto porque o QA partia de localStorage
+limpo; no aparelho havia posição salva de versões anteriores.
+
+- **Causa raiz**: versões antigas salvavam `padPosition {x,y}` ao
+  arrastar o pad e reaplicavam `top/left` inline. As regras responsivas
+  da v1.2 forçam `bottom/left/transform` com `!important`, mas não o
+  `top` — `top` inline + `bottom` forçado estica um elemento `fixed`
+  de cima a baixo. Reproduzido com localStorage sujo
+  (`padPosition {x:36,y:140}`, 412×915): pad com 769px de altura
+  cobrindo o tabuleiro inteiro.
+- **Migração**: a posição antiga é descartada na inicialização e o
+  estilo inline é limpo. A posição nova é versionada
+  (`dicefallPadPosV2`, só a fração horizontal 0–1, validada; lixo
+  volta ao padrão).
+- **Trava dura no CSS**: `top: auto`, `height: auto` e
+  `max-height: 38dvh` no pad; ancorado na faixa inferior reservada em
+  retrato (330px) e na coluna direita em paisagem (144px). O arrasto
+  agora só anda na horizontal dentro da faixa inferior (Pointer
+  Events, clamp rígido); em paisagem o pad fica ancorado. É
+  geometricamente impossível intersectar o tabuleiro.
+- **Recolher/mostrar**: botão RECOLHER no pad e MOSTRAR CONTROLES na
+  faixa reservada, preferência persistida (`dicefallPadCollapsed`);
+  recolhido, o tabuleiro cresce ocupando a faixa. Padrão: visível e
+  compacto (o slide do dedo continua controlando a peça).
+- **Paisagem baixa** (740×360): próxima/melhorias encolhem e o botão
+  PAUSAR continua acessível na coluna direita.
+
+QA: harness 14/14 e navegador headless emulado 12/12 com localStorage
+sujo e posição inválida/gigante, viewports 412×915 (DPR 3), 915×412,
+360×740 (DPR 2) e 740×360, checagem geométrica de não-interseção
+pad×tabuleiro em todas, arrasto clampado, recolher/mostrar com
+persistência após reload, slide e pausa opaca sem regressão. Prints
+antes/depois em `qa-v1.4/`.

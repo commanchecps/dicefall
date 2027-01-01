@@ -189,6 +189,8 @@ const LANG = {
         resumeGame: 'CONTINUAR',
         restartRun: 'REINICIAR RUN',
         dragHandle: 'ARRASTAR',
+        hidePad: 'RECOLHER ▾',
+        showPad: '⌨ MOSTRAR CONTROLES',
         collection: 'COLEÇÃO',
         unlockedCount: '{0}/{1} desbloqueados',
         recycle: 'RECICLAR',
@@ -245,6 +247,8 @@ const LANG = {
         resumeGame: 'RESUME',
         restartRun: 'RESTART RUN',
         dragHandle: 'DRAG',
+        hidePad: 'HIDE ▾',
+        showPad: '⌨ SHOW CONTROLS',
         collection: 'COLLECTION',
         unlockedCount: '{0}/{1} unlocked',
         recycle: 'DISCARD',
@@ -818,6 +822,10 @@ function updateLanguageTexts() {
     // Drag handle & mobile buttons
     const dragHandle = document.getElementById('lbl-drag-handle');
     if (dragHandle) dragHandle.innerText = t('dragHandle');
+    const padHideBtn = document.getElementById('btn-pad-hide');
+    if (padHideBtn) padHideBtn.innerText = t('hidePad');
+    const padShowBtn = document.getElementById('btn-pad-show');
+    if (padShowBtn) padShowBtn.innerText = t('showPad');
     
     // How to Play modal
     document.getElementById('modal-how-to-title').innerText = t('howToPlay');
@@ -1106,76 +1114,129 @@ function initBoardGestures() {
     canvasEl.addEventListener('pointercancel', () => { gesture = null; });
 }
 
-// Drag Pad Implementation
+// Pad de controles (v1.4): ancorado na faixa reservada fora do tabuleiro.
+// Causa do bug "controles ocupam a tela toda": versões antigas salvavam
+// padPosition {x,y} e aplicavam top/left inline; as regras responsivas
+// novas forçam bottom/left/transform com !important, mas não o top —
+// top inline + bottom forçado esticava o pad de cima a baixo sobre o
+// tabuleiro. Correção: migração descarta a posição antiga, o CSS trava
+// top:auto/height:auto/max-height e o arrasto só anda na horizontal
+// dentro da faixa inferior (retrato), salvo como fração versionada.
+const PAD_POS_KEY = 'dicefallPadPosV2';
+const PAD_COLLAPSED_KEY = 'dicefallPadCollapsed';
+let padFx = null; // 0..1, fração do curso horizontal (retrato)
+
+function applyPadPosition() {
+    const pad = document.getElementById('mobile-pad');
+    if (!pad) return;
+    // Nunca deixar resíduo inline capaz de esticar/cobrir a tela.
+    if (pad.style.removeProperty) {
+        pad.style.removeProperty('top');
+        pad.style.removeProperty('height');
+        pad.style.removeProperty('width');
+    }
+    const portrait = window.innerHeight >= window.innerWidth;
+    if (!portrait || padFx === null) {
+        if (pad.style.removeProperty) {
+            pad.style.removeProperty('--pad-left');
+            pad.style.removeProperty('--pad-transform');
+        }
+        return;
+    }
+    const padW = pad.offsetWidth || Math.min(window.innerWidth * 0.94, 330);
+    const maxX = Math.max(4, window.innerWidth - padW - 4);
+    const x = Math.max(4, Math.min(4 + padFx * (maxX - 4), maxX));
+    if (pad.style.setProperty) {
+        pad.style.setProperty('--pad-left', x + 'px');
+        pad.style.setProperty('--pad-transform', 'none');
+    }
+}
+
+function setPadCollapsed(collapsed, save) {
+    if (document.body && document.body.classList) document.body.classList.toggle('pad-collapsed', !!collapsed);
+    const showBtn = document.getElementById('btn-pad-show');
+    if (showBtn) showBtn.style.display = collapsed ? '' : 'none';
+    if (save) {
+        try { localStorage.setItem(PAD_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (e) {}
+    }
+    applyPadPosition();
+}
+
 function initDraggablePad() {
     const pad = document.getElementById('mobile-pad');
     if (!pad) return;
     const handle = pad.querySelector('.pad-handle');
-    let isDragging = false;
-    let startX, startY;
-    
-    const clampPad = () => {
-        if (!pad.style.left || pad.style.left === '50%') return;
-        const rect = pad.getBoundingClientRect();
-        const x = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
-        const y = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
-        pad.style.left = x + 'px';
-        pad.style.top = y + 'px';
-        pad.style.bottom = 'auto';
-        pad.style.transform = 'none';
-    };
-    window.addEventListener('resize', clampPad);
-    window.addEventListener('orientationchange', () => setTimeout(clampPad, 60));
 
-    // Load saved position
-    const savedPos = localStorage.getItem('padPosition');
-    if (savedPos) {
-        try {
-            const { x, y } = JSON.parse(savedPos);
-            pad.style.left = x + 'px';
-            pad.style.bottom = 'auto';
-            pad.style.top = y + 'px';
-            pad.style.transform = 'none';
-        } catch(e) {
-            console.error('Failed to parse pad position', e);
+    // Migração: posição antiga (pré-v1.4) é inválida por desenho — descarta.
+    try { localStorage.removeItem('padPosition'); } catch (e) {}
+    if (pad.removeAttribute) pad.removeAttribute('style');
+
+    // Posição nova: só fração horizontal validada; qualquer lixo volta ao padrão.
+    try {
+        const raw = localStorage.getItem(PAD_POS_KEY);
+        if (raw) {
+            const data = JSON.parse(raw);
+            if (data && data.v === 2 && Number.isFinite(data.fx) && data.fx >= 0 && data.fx <= 1) {
+                padFx = data.fx;
+            } else {
+                localStorage.removeItem(PAD_POS_KEY);
+            }
         }
+    } catch (e) {
+        padFx = null;
+        try { localStorage.removeItem(PAD_POS_KEY); } catch (err) {}
     }
-    
-    handle.addEventListener('touchstart', (e) => {
-        isDragging = true;
-        const touch = e.touches[0];
-        const rect = pad.getBoundingClientRect();
-        startX = touch.clientX - rect.left;
-        startY = touch.clientY - rect.top;
-        e.preventDefault();
+
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(PAD_COLLAPSED_KEY) === '1'; } catch (e) {}
+    setPadCollapsed(collapsed, false);
+
+    const hideBtn = document.getElementById('btn-pad-hide');
+    if (hideBtn) hideBtn.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        setPadCollapsed(true, true);
     });
-    
-    document.addEventListener('touchmove', (e) => {
-        if (!isDragging) return;
-        const touch = e.touches[0];
-        const newX = touch.clientX - startX;
-        const newY = touch.clientY - startY;
-        
-        const padWidth = pad.offsetWidth;
-        const padHeight = pad.offsetHeight;
-        
-        const finalX = Math.max(0, Math.min(newX, window.innerWidth - padWidth));
-        const finalY = Math.max(0, Math.min(newY, window.innerHeight - padHeight));
-        
-        pad.style.left = finalX + 'px';
-        pad.style.top = finalY + 'px';
-        pad.style.bottom = 'auto';
-        pad.style.transform = 'none';
-        e.preventDefault();
-    }, { passive: false });
-    
-    document.addEventListener('touchend', () => {
-        if (isDragging) {
-            isDragging = false;
+    const showBtn = document.getElementById('btn-pad-show');
+    if (showBtn) showBtn.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        setPadCollapsed(false, true);
+    });
+
+    // Arrasto: só horizontal, só em retrato, sempre na faixa inferior
+    // reservada (bottom fixo no CSS) — impossível cobrir o tabuleiro.
+    let dragging = null;
+    if (handle) {
+        handle.addEventListener('pointerdown', (e) => {
+            if (e.target && e.target.id === 'btn-pad-hide') return;
+            if (window.innerHeight < window.innerWidth) return; // paisagem: ancorado
             const rect = pad.getBoundingClientRect();
-            localStorage.setItem('padPosition', JSON.stringify({ x: rect.left, y: rect.top }));
-        }
-    });
+            dragging = { id: e.pointerId, dx: e.clientX - rect.left };
+            try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+            e.preventDefault();
+        });
+        handle.addEventListener('pointermove', (e) => {
+            if (!dragging || e.pointerId !== dragging.id) return;
+            const padW = pad.offsetWidth || 330;
+            const maxX = Math.max(4, window.innerWidth - padW - 4);
+            const x = Math.max(4, Math.min(e.clientX - dragging.dx, maxX));
+            padFx = maxX > 4 ? (x - 4) / (maxX - 4) : 0;
+            applyPadPosition();
+            e.preventDefault();
+        });
+        const endDrag = (e) => {
+            if (!dragging || e.pointerId !== dragging.id) return;
+            dragging = null;
+            try {
+                localStorage.setItem(PAD_POS_KEY, JSON.stringify({ v: 2, fx: padFx }));
+            } catch (err) {}
+        };
+        handle.addEventListener('pointerup', endDrag);
+        handle.addEventListener('pointercancel', endDrag);
+    }
+
+    window.addEventListener('resize', applyPadPosition);
+    window.addEventListener('orientationchange', () => setTimeout(applyPadPosition, 60));
+    applyPadPosition();
 }
 
 // Reset Roguelike Run Variables

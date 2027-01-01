@@ -1859,3 +1859,110 @@ html, body { height: 100dvh; }
         animation: none !important;
     }
 }
+
+/* ===== v1.4: pad nunca cobre o tabuleiro =====
+   Bug: top inline salvo por versões antigas + bottom !important das
+   regras responsivas esticava o pad sobre a tela toda. Trava dura:
+   top/height automáticos, altura máxima e âncora na faixa reservada. */
+.mobile-pad {
+    top: auto !important;
+    height: auto !important;
+    max-height: 38dvh !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+body.pad-collapsed .mobile-pad { display: none !important; }
+.pad-handle { touch-action: none; }
+.pad-hide-btn {
+    float: right;
+    background: #111;
+    color: #fff;
+    border: 1px solid var(--border-color, #fff);
+    font-family: var(--font-heading, monospace);
+    font-size: 9px;
+    padding: 2px 6px;
+    cursor: pointer;
+}
+.pad-show-btn {
+    display: none;
+    position: fixed;
+    z-index: 121;
+    background: rgba(8, 8, 8, 0.92);
+    color: #fff;
+    border: 2px solid var(--border-color, #fff);
+    border-radius: 6px;
+    font-family: var(--font-heading, monospace);
+    font-size: 11px;
+    padding: 9px 14px;
+    cursor: pointer;
+}
+
+/* Retrato: pad compacto na faixa inferior reservada (padding-bottom
+   do layout), arrasto horizontal via --pad-left; recolhido libera
+   altura para o tabuleiro e deixa só o botão de mostrar na faixa. */
+@media (max-width: 1024px) and (orientation: portrait) {
+    .mobile-pad {
+        left: var(--pad-left, 50%) !important;
+        right: auto !important;
+        transform: var(--pad-transform, translateX(-50%)) !important;
+        bottom: 6px !important;
+        width: min(94dvw, 330px) !important;
+        max-width: 94dvw !important;
+    }
+    .pad-btn { height: min(42px, 5.4dvh) !important; }
+    body.pad-collapsed .game-layout { padding-bottom: 54px !important; }
+    body.pad-collapsed .pad-show-btn {
+        display: block;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 8px;
+    }
+}
+
+/* Paisagem: pad compacto na coluna direita, abaixo do HUD. */
+@media (orientation: landscape) and (max-height: 600px) {
+    .mobile-pad {
+        left: auto !important;
+        right: 4px !important;
+        transform: none !important;
+        bottom: 6px !important;
+        width: 144px !important;
+        max-width: 144px !important;
+        max-height: 38dvh !important;
+    }
+    .pad-handle { display: flex !important; justify-content: flex-end; border-top: none; padding-top: 2px !important; margin-top: 2px; }
+    .pad-handle #lbl-drag-handle { display: none; }
+    body.pad-collapsed .info-sidebar { padding-bottom: 52px !important; }
+    body.pad-collapsed .pad-show-btn {
+        display: block;
+        right: 4px;
+        bottom: 8px;
+        width: 144px;
+        padding: 9px 4px;
+        font-size: 10px;
+    }
+}
+
+/* Paisagem baixa (ex.: 740×360): coluna direita precisa caber —
+   próxima/melhorias encolhem e o PAUSAR continua acessível. */
+@media (orientation: landscape) and (max-height: 600px) {
+    .info-sidebar {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+        padding-bottom: 158px !important;
+    }
+    .info-sidebar .panel {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+    .next-piece-display canvas, .hold-piece-display canvas {
+        width: min(46px, 11dvh) !important;
+        height: min(46px, 11dvh) !important;
+    }
+    .actions-panel { display: flex !important; flex: 0 0 auto !important; }
+    #btn-pause { position: static !important; width: 100% !important; }
+    .pad-btn { height: min(32px, 7.6dvh) !important; }
+    body.pad-collapsed .info-sidebar { padding-bottom: 52px !important; }
+}
