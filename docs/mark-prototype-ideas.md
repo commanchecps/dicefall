@@ -120,3 +120,36 @@ moedas de 3 + 1/25 de excesso para **4 + 1/20**, preços por tier de
 por run na simulação). O robô joga sem pressão de queda, então um
 humano no modo normal deve ficar abaixo dessas taxas; no modo calmo,
 perto delas.
+
+## Correções v1.2 — bugs do teste no Galaxy (2026-12-31)
+
+Relato do Thiago no APK v1.1: menu nunca some, jogo não responsivo à
+orientação vertical/horizontal, slide do dedo parou de funcionar e o
+dado de peças do HUD sobreposto.
+
+- **Menu nunca some**: a media query mobile tinha
+  `#menu-screen { display: flex !important }`, que vencia o
+  `.screen { display: none }` mesmo sem `.active`. Corrigido para
+  `#menu-screen.active` e adicionada trava
+  `.screen:not(.active) { display: none !important }`.
+- **Orientação**: removido o orientation-blocker (HTML e CSS) que
+  travava a paisagem. Layout novo: retrato com HUD compacto em 4
+  colunas, faixa de próxima/melhorias/sair e tabuleiro flexível;
+  paisagem com HUD nas laterais, tabuleiro pela altura e pad compacto
+  no canto, sem rolagem nem corte nas duas orientações.
+- **Slide do dedo**: gestos restaurados no canvas com Pointer Events e
+  `touch-action: none` — arrastar na horizontal move célula a célula,
+  arrastar para baixo desce, flick rápido para baixo faz hard drop e
+  toque curto gira. Removido o "toque fora do tabuleiro = hard drop",
+  que roubava o gesto.
+- **HUD sobreposto**: o botão SAIR era absoluto no topo e caía sobre
+  os painéis de dados, e a faixa de próxima/melhorias ficava escondida
+  atrás do pad flutuante em retrato. Agora cada painel tem faixa
+  própria, o pad tem posição padrão sem sobrepor o HUD e a posição
+  salva do pad é clampada na viewport ao girar a tela.
+
+QA refeito: suíte de harness 14/14 e, em navegador headless com
+emulação de celular (412×915, 915×412 e 360×740), 18/18 checagens com
+prints das etapas (menu, intro, jogo em retrato, giro para paisagem no
+meio da partida e volta, aviso SEM ELO, loja e chefão), incluindo
+slide nas duas orientações e ausência de sobreposição do HUD.

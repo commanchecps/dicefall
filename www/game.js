@@ -999,22 +999,74 @@ function initMobileControls() {
     handleTouch('pad-drop', () => hardDrop());
     handleTouch('pad-recycle', () => recycleAction());
 
-    // Tap outside board hard drop trigger
-    document.addEventListener('pointerdown', (e) => {
-        if (activeScreen !== 'game' || isPaused || isGameOver || isClearingAnimation) return;
-        
-        const canvas = document.getElementById('board-canvas');
-        const pad = document.getElementById('mobile-pad');
-        const btnBack = document.getElementById('btn-menu-back');
-        
-        // Return if tapping canvas, mobile controls pad, or back button
-        if (canvas && canvas.contains(e.target)) return;
-        if (pad && pad.contains(e.target)) return;
-        if (btnBack && btnBack.contains(e.target)) return;
-        if (e.target.tagName === 'BUTTON') return;
-        
-        hardDrop();
+    initBoardGestures();
+}
+
+// Gestos de deslizar o dedo sobre o tabuleiro:
+// arrastar na horizontal move célula a célula, arrastar para baixo
+// desce, flick rápido para baixo = hard drop, toque curto = girar.
+function initBoardGestures() {
+    const canvasEl = document.getElementById('board-canvas');
+    if (!canvasEl || (canvasEl.dataset && canvasEl.dataset.gesturesReady)) return;
+    if (canvasEl.dataset) canvasEl.dataset.gesturesReady = '1';
+    let gesture = null;
+
+    const playable = () => activeScreen === 'game' && !isPaused && !isGameOver && !isClearingAnimation && currentPiece;
+
+    canvasEl.addEventListener('pointerdown', (e) => {
+        if (!playable()) return;
+        e.preventDefault();
+        try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {}
+        gesture = {
+            id: e.pointerId, piece: currentPiece,
+            startX: e.clientX, startY: e.clientY,
+            lastX: e.clientX, lastY: e.clientY,
+            accX: 0, accY: 0, startTime: performance.now(), moved: false
+        };
     });
+
+    canvasEl.addEventListener('pointermove', (e) => {
+        if (!gesture || e.pointerId !== gesture.id || !playable()) return;
+        if (currentPiece !== gesture.piece) { gesture = null; return; }
+        e.preventDefault();
+        const rect = canvasEl.getBoundingClientRect();
+        const cell = Math.max(14, rect.width / COLS);
+        gesture.accX += e.clientX - gesture.lastX;
+        gesture.accY += e.clientY - gesture.lastY;
+        gesture.lastX = e.clientX;
+        gesture.lastY = e.clientY;
+        if (Math.abs(e.clientX - gesture.startX) > 10 || Math.abs(e.clientY - gesture.startY) > 10) gesture.moved = true;
+        while (Math.abs(gesture.accX) >= cell * 0.6) {
+            const dir = gesture.accX > 0 ? 1 : -1;
+            movePiece(dir);
+            gesture.accX -= dir * cell * 0.6;
+        }
+        while (gesture.accY >= cell * 0.7) {
+            gesture.accY -= cell * 0.7;
+            const before = currentPiece;
+            movePieceDown();
+            if (currentPiece !== before) { gesture = null; return; }
+        }
+        if (gesture.accY < -cell) gesture.accY = -cell;
+    });
+
+    const endGesture = (e) => {
+        if (!gesture || e.pointerId !== gesture.id) return;
+        const g = gesture;
+        gesture = null;
+        if (!playable() || currentPiece !== g.piece) return;
+        const dt = Math.max(1, performance.now() - g.startTime);
+        const dx = e.clientX - g.startX;
+        const dy = e.clientY - g.startY;
+        const dist = Math.hypot(dx, dy);
+        if (dy > 55 && dy > Math.abs(dx) * 1.4 && dy / dt > 0.45) {
+            hardDrop();
+        } else if (!g.moved && dist < 14 && dt < 350) {
+            rotatePiece();
+        }
+    };
+    canvasEl.addEventListener('pointerup', endGesture);
+    canvasEl.addEventListener('pointercancel', () => { gesture = null; });
 }
 
 // Drag Pad Implementation
@@ -1025,6 +1077,19 @@ function initDraggablePad() {
     let isDragging = false;
     let startX, startY;
     
+    const clampPad = () => {
+        if (!pad.style.left || pad.style.left === '50%') return;
+        const rect = pad.getBoundingClientRect();
+        const x = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
+        const y = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
+        pad.style.left = x + 'px';
+        pad.style.top = y + 'px';
+        pad.style.bottom = 'auto';
+        pad.style.transform = 'none';
+    };
+    window.addEventListener('resize', clampPad);
+    window.addEventListener('orientationchange', () => setTimeout(clampPad, 60));
+
     // Load saved position
     const savedPos = localStorage.getItem('padPosition');
     if (savedPos) {

@@ -1169,35 +1169,6 @@ body::after {
     display: none;
 }
 
-@media screen and (pointer: coarse) and (orientation: landscape) {
-    #orientation-blocker {
-        display: flex;
-        position: fixed;
-        inset: 0;
-        background-color: #080808;
-        color: #ffffff;
-        z-index: 10000;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        text-align: center;
-        padding: 30px;
-        font-family: 'Silkscreen', sans-serif;
-    }
-    #orientation-blocker .blocker-content {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 15px;
-    }
-    #orientation-blocker p {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 14px;
-        color: #888;
-        margin: 5px 0;
-    }
-}
-
 @media (max-width: 1024px), (orientation: portrait), (max-aspect-ratio: 1/1) {
     #game-container {
         border: none;
@@ -1217,7 +1188,7 @@ body::after {
         gap: 3vh !important;
     }
 
-    #menu-screen {
+    #menu-screen.active {
         padding: 0 !important;
         display: flex !important;
         flex-direction: column !important;
@@ -1703,4 +1674,77 @@ body::after {
 .upgrade-card.cant-afford {
     opacity: 0.55;
     cursor: not-allowed;
+}
+
+/* ===== v1.2: correções de menu, responsivo e gestos ===== */
+.screen:not(.active) { display: none !important; }
+#orientation-blocker { display: none !important; }
+#board-canvas { touch-action: none; user-select: none; -webkit-user-select: none; }
+html, body { height: 100dvh; }
+
+@media (max-width: 1024px) {
+    #game-container { width: 100dvw; height: 100dvh; max-width: 100dvw; max-height: 100dvh; padding: 4px; }
+    .screen { max-height: 100dvh; }
+}
+
+/* Retrato: HUD compacto em cima, tabuleiro flexível, pad embaixo */
+@media (max-width: 1024px) and (orientation: portrait) {
+    .game-layout { padding: 6px 6px 196px 6px !important; gap: 4px !important; }
+    .stats-sidebar { grid-template-columns: repeat(4, 1fr) !important; grid-template-rows: auto !important; }
+    .stats-sidebar .panel { padding: 4px 2px !important; }
+    .stats-sidebar h3 { font-size: 8px !important; }
+    .stats-sidebar .stat-value { font-size: 15px !important; }
+    .board-container { flex: 1 1 auto !important; min-height: 0 !important; }
+    #board-canvas { height: min(100%, calc((100dvw - 24px) * 2)) !important; max-height: 100% !important; width: auto !important; max-width: calc(100dvw - 24px) !important; }
+    .info-sidebar { padding: 0 2px !important; }
+    .next-piece-display canvas, .hold-piece-display canvas { width: 44px !important; height: 44px !important; }
+    .actions-panel { display: flex !important; flex-direction: column; gap: 4px; }
+    #btn-menu-back { position: static !important; padding: 6px 8px !important; font-size: 11px !important; }
+    .mobile-pad { width: min(94dvw, 330px) !important; bottom: 6px !important; padding: 6px !important; }
+    .pad-btn { width: 58px !important; height: 42px !important; }
+    .pad-center { width: 66px !important; }
+}
+
+/* Paisagem: HUD nas laterais, tabuleiro pela altura, sem bloqueio */
+@media (orientation: landscape) and (max-height: 600px) {
+    #game-container { padding: 4px !important; }
+    .screen { padding: 6px 10px !important; gap: 8px !important; overflow-y: auto !important; }
+    #menu-screen.active { height: 100dvh !important; width: 100dvw !important; }
+    .menu-cabinet { height: 100% !important; padding: 10px 18px !important; gap: 6px !important; }
+    .menu-art-panel { display: none !important; }
+    .menu-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; }
+    .btn-domino { height: 40px !important; }
+    .credits { display: none !important; }
+    #game-screen { padding: 0 !important; overflow: hidden !important; }
+    .game-layout { display: grid !important; grid-template-columns: 148px 1fr 148px !important; grid-template-rows: 100% !important; flex-direction: row !important; padding: 4px !important; gap: 8px !important; height: 100% !important; }
+    .stats-sidebar { display: flex !important; flex-direction: column !important; order: 1 !important; gap: 6px !important; height: 100% !important; }
+    .stats-sidebar .panel { flex: 1 !important; padding: 4px !important; }
+    .stats-sidebar h3 { font-size: 9px !important; }
+    .stats-sidebar .stat-value { font-size: 17px !important; }
+    .board-container { order: 2 !important; height: 100% !important; min-height: 0 !important; }
+    #board-canvas { height: calc(100dvh - 18px) !important; max-height: calc(100dvh - 18px) !important; width: auto !important; max-width: 46dvw !important; }
+    .info-sidebar { order: 3 !important; flex-direction: column !important; height: 100% !important; padding: 0 0 150px 0 !important; gap: 6px !important; justify-content: flex-start !important; }
+    .info-sidebar .panel { max-width: 100% !important; width: 100%; padding: 4px !important; }
+    .next-piece-display canvas, .hold-piece-display canvas { width: 46px !important; height: 46px !important; }
+    .upgrades-panel { flex-direction: column !important; align-items: center !important; }
+    .actions-panel { display: flex !important; gap: 4px; }
+    #btn-menu-back { position: static !important; padding: 5px 8px !important; font-size: 11px !important; }
+    .mobile-pad { display: block !important; width: 150px !important; left: auto !important; right: 6px !important; bottom: 6px !important; transform: none !important; padding: 5px !important; }
+    .pad-btn { width: 42px !important; height: 32px !important; font-size: 15px !important; }
+    .pad-center { width: 48px !important; font-size: 9px !important; }
+    .pad-handle { display: none !important; }
+    .cards-container { flex-direction: row !important; max-width: 96dvw !important; }
+    .upgrade-card { width: 30% !important; }
+}
+
+/* HUD retrato: próxima/melhorias/sair em faixa própria, sem sobrepor */
+@media (max-width: 1024px) and (orientation: portrait) {
+    .info-sidebar { display: flex !important; order: 2 !important; flex: 0 0 58px !important; height: 58px !important; flex-direction: row !important; align-items: stretch !important; gap: 6px !important; }
+    .board-container { order: 3 !important; }
+    .info-sidebar .panel { flex: 1 1 0 !important; max-width: none !important; padding: 3px !important; overflow: hidden !important; }
+    .info-sidebar h3 { font-size: 8px !important; margin-bottom: 1px !important; }
+    .next-piece-display canvas, .hold-piece-display canvas { width: 34px !important; height: 34px !important; }
+    .upgrades-panel { flex-direction: column !important; }
+    .actions-panel { flex: 0 0 64px !important; justify-content: center !important; }
+    #btn-menu-back, #btn-recycle { width: 100% !important; font-size: 10px !important; padding: 5px 2px !important; }
 }
