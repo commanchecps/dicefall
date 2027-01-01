@@ -1966,3 +1966,10 @@ body.pad-collapsed .mobile-pad { display: none !important; }
     .pad-btn { height: min(32px, 7.6dvh) !important; }
     body.pad-collapsed .info-sidebar { padding-bottom: 52px !important; }
 }
+
+.credits-link{background:none;border:none;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:4px;}
+
+#rewarded-offer{width:min(92vw,420px);margin:14px auto 0;text-align:center;}
+#rewarded-offer p{margin:0 0 12px;line-height:1.45;}
+#rewarded-offer .btn-retro{display:block;width:100%;margin:0 0 10px;}
+#rewarded-offer .btn-retro:disabled{opacity:.45;}
