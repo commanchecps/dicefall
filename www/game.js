@@ -32,6 +32,8 @@ let isClearingAnimation = false;
 let clearAnimationTimer = 0;
 const CLEAR_ANIMATION_DURATION = 30; // frames (approx 500ms)
 let matchingCells = []; // Cells marked for flashing and scoring
+let matchingPairs = []; // Unique adjacent matching pairs (for pair bonuses)
+let cascadeChain = 0; // Consecutive cascade clears from the current piece
 let rowsToClear = [];
 let particles = []; // Particle FX active on board
 
@@ -366,13 +368,13 @@ const ALL_UPGRADES = [
       unlock: { stat: 'bestRunScore', value: 500, desc: { 'pt-BR': 'Fazer 500pts em 1 run', en: 'Score 500pts in 1 run' } }
     },
     { id: 'cascade', name: { 'pt-BR': 'Cascata', en: 'Cascade' },
-      desc: { 'pt-BR': 'Após limpar, verifica novas combinações', en: 'After clear, check new combos' },
+      desc: { 'pt-BR': 'Após limpar, blocos caem e novas linhas pontuam em cadeia (+0.5 Mult cada)', en: 'After clear, blocks fall and new lines score in a chain (+0.5 Mult each)' },
       icon: '🌊', tier: 'rare', category: 'score',
       effect: (state) => { state.cascadeEnabled = true; },
       unlock: { stat: 'totalLinesCleared', value: 50, desc: { 'pt-BR': 'Limpar 50 linhas', en: 'Clear 50 lines' } }
     },
     { id: 'domino_perfect', name: { 'pt-BR': 'Dominó Perfeito', en: 'Perfect Domino' },
-      desc: { 'pt-BR': 'Par com valores iguais (4-4) = +15 Chips', en: 'Matching domino pair (4-4) = +15 Chips' },
+      desc: { 'pt-BR': 'Dominó com metades iguais (4-4) na linha = +15 Chips', en: 'Domino with matching halves (4-4) in the line = +15 Chips' },
       icon: '🁣', tier: 'rare', category: 'score',
       effect: (state) => { state.perfectDominoBonus = 15; },
       unlock: { stat: 'runsPlayed', value: 15, desc: { 'pt-BR': 'Jogar 15 runs', en: 'Play 15 runs' } }
@@ -416,7 +418,7 @@ const ALL_UPGRADES = [
       unlock: { stat: 'total6Pairs', value: 20, desc: { 'pt-BR': 'Fazer 20 pares de 6', en: 'Make 20 pairs of 6' } }
     },
     { id: 'wild_piece', name: { 'pt-BR': 'Curinga', en: 'Wild Card' },
-      desc: { 'pt-BR': '10% chance de peça curinga', en: '10% chance of wild piece' },
+      desc: { 'pt-BR': '10% de chance de um bloco curinga ★ na peça', en: '10% chance of a wild ★ block in the piece' },
       icon: '🃏', tier: 'rare', category: 'mechanic',
       effect: (state) => { state.wildChance = 0.10; },
       unlock: { stat: 'runsWon', value: 2, desc: { 'pt-BR': 'Vencer 2 runs', en: 'Win 2 runs' } }
@@ -1092,6 +1094,8 @@ function startShuffleGameplay() {
     isGameOver = false;
     isClearingAnimation = false;
     matchingCells = [];
+    matchingPairs = [];
+    cascadeChain = 0;
     rowsToClear = [];
     particles = [];
     
@@ -1251,6 +1255,12 @@ function generatePieceOfType(type) {
     const valB1 = Math.floor(Math.random() * 6) + 1;
     const valB2 = Math.floor(Math.random() * 6) + 1;
 
+    // Curinga (wild_piece): chance de um bloco da peça ser curinga (★),
+    // combinando com qualquer valor adjacente.
+    const wildIndex = (runState.wildChance > 0 && Math.random() < runState.wildChance)
+        ? Math.floor(Math.random() * 4)
+        : -1;
+
     let blockCount = 0;
     const matrix = [];
     
@@ -1260,7 +1270,8 @@ function generatePieceOfType(type) {
             if (shape[r][c] === 1) {
                 const isDominoA = blockCount < 2;
                 matrix[r][c] = {
-                    val: isDominoA ? (blockCount === 0 ? valA1 : valA2) : (blockCount === 2 ? valB1 : valB2),
+                    val: blockCount === wildIndex ? 0 : (isDominoA ? (blockCount === 0 ? valA1 : valA2) : (blockCount === 2 ? valB1 : valB2)),
+                    wild: blockCount === wildIndex,
                     dom: isDominoA ? dominoAId : dominoBId,
                     color: isDominoA ? '#ffffff' : '#e0e0e0',
                     match: false,
@@ -1374,10 +1385,10 @@ function drawPreviewOnCanvas(canvasEl, ctxEl, piece) {
                 const py = startY + drawR * blockSize;
 
                 ctxEl.fillStyle = '#ffffff';
-                ctxEl.font = `${blockSize - 2}px Dicier`;
+                ctxEl.font = cell.wild ? `${blockSize - 8}px "Silkscreen", sans-serif` : `${blockSize - 2}px Dicier`;
                 ctxEl.textAlign = 'center';
                 ctxEl.textBaseline = 'middle';
-                ctxEl.fillText(cell.val.toString(), px + blockSize / 2, py + blockSize / 2);
+                ctxEl.fillText(cell.wild ? '★' : cell.val.toString(), px + blockSize / 2, py + blockSize / 2);
             }
         }
     }
@@ -1557,6 +1568,7 @@ function mergePiece() {
                 if (boardY >= 0) {
                     board[boardY][boardX] = {
                         val: cell.val,
+                        wild: !!cell.wild,
                         dom: cell.dom,
                         color: cell.color,
                         match: false,
@@ -1593,7 +1605,7 @@ function checkCompletedLines() {
             screenShakeTime = SCREEN_SHAKE_DURATION;
         } else {
             clearRows();
-            spawnPiece();
+            afterClear();
         }
     } else {
         spawnPiece();
@@ -1603,6 +1615,7 @@ function checkCompletedLines() {
 // Find adjacent cells with same values that touch completed lines
 function findAdjacentMatches() {
     matchingCells = [];
+    matchingPairs = [];
     const matchedKeys = new Set();
     const rowsSet = new Set(rowsToClear);
     
@@ -1631,10 +1644,11 @@ function findAdjacentMatches() {
                 const neighbor = board[nr][nc];
                 if (neighbor === null) continue;
                 
-                if (cell.val === neighbor.val) {
+                if (cell.val === neighbor.val || cell.wild || neighbor.wild) {
                     const key = `${r},${c}-${nr},${nc}`;
                     if (!matchedKeys.has(key)) {
                         matchedKeys.add(key);
+                        matchingPairs.push({ a: { r, c }, b: { r: nr, c: nc } });
                         
                         matchingCells.push({ r, c });
                         matchingCells.push({ r: nr, c: nc });
@@ -1660,12 +1674,28 @@ function clearRows() {
     let baseChips = 0;
     const seenCells = new Set();
     
+    // Um bloco curinga pontua o maior valor com o qual combinou
+    const wildValues = new Map();
+    for (const pair of matchingPairs) {
+        const cellA = board[pair.a.r][pair.a.c];
+        const cellB = board[pair.b.r][pair.b.c];
+        if (cellA && cellA.wild && cellB && !cellB.wild) {
+            const key = `${pair.a.r},${pair.a.c}`;
+            wildValues.set(key, Math.max(wildValues.get(key) || 0, cellB.val));
+        }
+        if (cellB && cellB.wild && cellA && !cellA.wild) {
+            const key = `${pair.b.r},${pair.b.c}`;
+            wildValues.set(key, Math.max(wildValues.get(key) || 0, cellA.val));
+        }
+    }
+
     // Filter duplicates and collect dice sum
     for (const cell of matchingCells) {
         const key = `${cell.r},${cell.c}`;
         if (!seenCells.has(key)) {
             seenCells.add(key);
-            const val = board[cell.r][cell.c].val;
+            const boardCell = board[cell.r][cell.c];
+            const val = boardCell.wild ? (wildValues.get(key) || 0) : boardCell.val;
             baseChips += val;
             
             // Stats check for 6-6 matches
@@ -1717,10 +1747,35 @@ function clearRows() {
     }
     let highValueBonusChips = highValueDiceCount * runState.highValueBonus;
 
+    // Dominó Perfeito: as duas metades do mesmo dominó com valores
+    // iguais dentro das linhas limpas valem o bônus cada uma.
+    let perfectDominoPairs = 0;
+    if (runState.perfectDominoBonus > 0) {
+        for (const r of rowsSet) {
+            for (let c = 0; c < COLS; c++) {
+                const cell = board[r][c];
+                if (!cell || cell.wild) continue;
+                for (const [dr, dc] of [[0, 1], [1, 0]]) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr >= ROWS || nc >= COLS || !rowsSet.has(nr)) continue;
+                    const neighbor = board[nr][nc];
+                    if (neighbor && !neighbor.wild && neighbor.dom === cell.dom && neighbor.val === cell.val) {
+                        perfectDominoPairs++;
+                    }
+                }
+            }
+        }
+    }
+    const perfectDominoChips = perfectDominoPairs * runState.perfectDominoBonus;
+
     // Chips x Mult formula
-    let totalPairs = checkedKeys.size;
-    let chips = baseChips + (totalPairs * runState.pairBonusChips) + jackpotBonus + highValueBonusChips + (runState.bonusChipsPerLine * rowsToClear.length);
-    let totalMult = (1 + runState.addMult + (runState.multPerLine * rowsToClear.length)) * runState.multMult;
+    // totalPairs conta TODOS os pares iguais adjacentes (antes usava
+    // checkedKeys, que só contava pares 6-6, subestimando o Par Premiado).
+    let totalPairs = matchingPairs.length;
+    let chips = baseChips + (totalPairs * runState.pairBonusChips) + jackpotBonus + highValueBonusChips + perfectDominoChips + (runState.bonusChipsPerLine * rowsToClear.length);
+    // Cascata: cada limpeza em cadeia soma +0.5 de Mult
+    let totalMult = (1 + runState.addMult + (runState.multPerLine * rowsToClear.length) + (cascadeChain * 0.5)) * runState.multMult;
     
     let points = Math.floor(chips * totalMult);
     
@@ -1771,6 +1826,38 @@ function clearRows() {
     
     matchingCells = [];
     rowsToClear = [];
+}
+
+// Cascata: compacta cada coluna para baixo depois de limpar linhas,
+// podendo formar novas linhas completas que pontuam em cadeia.
+function applyCascadeGravity() {
+    for (let c = 0; c < COLS; c++) {
+        let writeRow = ROWS - 1;
+        for (let r = ROWS - 1; r >= 0; r--) {
+            if (board[r][c] !== null) {
+                const cell = board[r][c];
+                board[r][c] = null;
+                board[writeRow][c] = cell;
+                writeRow--;
+            }
+        }
+    }
+    for (let r = 0; r < ROWS; r++) {
+        if (board[r].every(cell => cell !== null)) return true;
+    }
+    return false;
+}
+
+// Depois de limpar linhas: com Cascata, verifica novas combinações
+// antes de spawnar a próxima peça.
+function afterClear() {
+    if (runState.cascadeEnabled && applyCascadeGravity()) {
+        cascadeChain++;
+        checkCompletedLines();
+        return;
+    }
+    cascadeChain = 0;
+    spawnPiece();
 }
 
 // Check if shuffle ends (either win or lose)
@@ -1976,7 +2063,7 @@ function update(time = 0) {
         if (clearAnimationTimer <= 0) {
             isClearingAnimation = false;
             clearRows();
-            spawnPiece();
+            afterClear();
         }
     } else {
         // Normal game drop physics
@@ -2076,16 +2163,16 @@ function drawCell(x, y, cell) {
         ctx.fillRect(px, py, BLOCK_SIZE, BLOCK_SIZE);
         
         ctx.fillStyle = '#080808';
-        ctx.font = `${BLOCK_SIZE - 2}px Dicier`;
+        ctx.font = cell.wild ? `${BLOCK_SIZE - 8}px "Silkscreen", sans-serif` : `${BLOCK_SIZE - 2}px Dicier`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(cell.val.toString(), px + BLOCK_SIZE / 2, py + BLOCK_SIZE / 2);
+        ctx.fillText(cell.wild ? '★' : cell.val.toString(), px + BLOCK_SIZE / 2, py + BLOCK_SIZE / 2);
     } else {
         ctx.fillStyle = '#ffffff';
-        ctx.font = `${BLOCK_SIZE - 2}px Dicier`;
+        ctx.font = cell.wild ? `${BLOCK_SIZE - 8}px "Silkscreen", sans-serif` : `${BLOCK_SIZE - 2}px Dicier`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(cell.val.toString(), px + BLOCK_SIZE / 2, py + BLOCK_SIZE / 2);
+        ctx.fillText(cell.wild ? '★' : cell.val.toString(), px + BLOCK_SIZE / 2, py + BLOCK_SIZE / 2);
     }
 }
 
