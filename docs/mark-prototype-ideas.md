@@ -275,3 +275,30 @@ do SDK, classificação, público-alvo, "contém anúncios" = rewarded
 opcional) e checklist completo (AdMob, app-ads.txt, consentimento,
 teste fechado 12/14 se aplicável à conta) no pacote
 `dicefall-play-store.zip`. Jogo gratuito durante os testes.
+
+## v1.6 — correção do crash de abertura (2026-12-31)
+
+Thiago instalou a v1.5 no Galaxy e o app parou de abrir. Causa raiz:
+o merge manual de AARs do wrapper incluiu só parte das dependências
+transitivas do Google Mobile Ads SDK — faltavam classes no dex
+(androidx.collection sem nenhuma classe, work-runtime, measurement,
+fragment, lifecycle, interpolator, versionedparcelable, guava, hsdp
+etc.), então inicializar UMP/MobileAds na abertura derrubava o app.
+O QA anterior (harness/emulado com ponte mockada) nunca rodou o APK
+real, por isso não pegou.
+
+Correção no wrapper Android (fora deste repo, em
+`~/workspace/dicefall-android/`): fechamento transitivo completo das
+dependências resolvido dos POMs oficiais (play-services-ads 25.6.0 +
+user-messaging-platform 4.0.0), manifest gerado mesclando base +
+manifests de todos os AARs, e verificação automática no build
+(nenhum jar sem classes; nenhuma classe referenciada faltando no
+dex). Endurecimento: o jogo carrega primeiro, ads/UMP só inicializam
+depois da página carregada e toda entrada do SDK é protegida por
+try/catch — falha de ads vira só "vida extra indisponível", nunca
+crash. APK/AAB v1.6 (versionCode 7, mesmo pacote/keystore, instala
+por cima) e pacote Play Store atualizados. QA: harness 14/14,
+gestos/oferta/vida extra/paisagem 7/7 em Chromium emulado com ponte
+mockada, prints em `qa-v1.6/`. Sem emulador Android neste ambiente
+(sem KVM; loopback Java bloqueado no sandbox, o que também impede o
+daemon do Gradle) — validação final é instalar a v1.6 no Galaxy.
