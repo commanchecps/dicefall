@@ -86,3 +86,37 @@ Thiago ("faça tudo e só comitê depois de pronto").
 
 Nada aqui muda a `main`: é uma branch de experimento para o Thiago
 avaliar ideia por ideia.
+
+## QA e balanceamento (2026-12-31)
+
+A pedido do Thiago, antes de fechar os itens 2–5 o jogo foi testado
+como QA com harness em Node (stubs de DOM/canvas/localStorage, RNG com
+seed fixa), exercitando: iniciar run, mover/girar/soltar, fantasma e
+aviso SEM ELO, linha com elo pontuando, linha sem elo nos
+embaralhamentos normais, chefão com linha travada e destravamento por
+elo vertical, modo calmo sem queda automática, loja completa (ganho de
+moedas, compra, reroll, saldo insuficiente, continuar), Curinga,
+Dominó Perfeito (+15 Chips conferido numericamente), Cascata em
+cadeia, troca de idioma pt-BR/en e fim de run por meta e por topo.
+Resultado: **14/14 testes passando**. As 3 falhas iniciais eram do
+harness (canvas/listeners não inicializados), não do jogo.
+
+Balanceamento por simulação com jogador automático guloso
+(posicionamento por heurística de elos, buracos, altura e relevo;
+escolhe melhoria grátis e compra o item mais barato da loja):
+
+| | Antes | Depois |
+|---|---|---|
+| Metas | 100 / 300 / 700 | **85 / 170 / 380** |
+| Peças | 30 / 25 / 20 | **30 / 28 / 26** |
+| Vitória emb. 1/2/final | 57% / 1% / 0% (200 runs) | **71% / 53% / 38%** (1000 runs) |
+| Pontuação média | 104 / 145 / 205 | 102 / 181 / 341 |
+| Run vencida | 0% | **14%** |
+
+Ou seja: as metas antigas de 300/700 eram inalcançáveis mesmo para o
+robô sem pressão de tempo. Economia da loja ajustada junto: ganho de
+moedas de 3 + 1/25 de excesso para **4 + 1/20**, preços por tier de
+3/5/8/12 para **3/4/7/10** (média de 6,3 moedas ganhas e 3,4 gastas
+por run na simulação). O robô joga sem pressão de queda, então um
+humano no modo normal deve ficar abaixo dessas taxas; no modo calmo,
+perto delas.

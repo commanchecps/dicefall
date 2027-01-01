@@ -88,9 +88,9 @@ let heldPiece = null;
 let hasHeldThisTurn = false;
 
 const SHUFFLES = [
-    { key: 'shuffle1', target: 100, pieces: 30 },
-    { key: 'shuffle2', target: 300, pieces: 25 },
-    { key: 'shuffleFinal', target: 700, pieces: 20 }
+    { key: 'shuffle1', target: 85, pieces: 30 },
+    { key: 'shuffle2', target: 170, pieces: 28 },
+    { key: 'shuffleFinal', target: 380, pieces: 26 }
 ];
 
 let runState = {
@@ -266,7 +266,7 @@ let runCoins = 0;
 let lastCoinsEarned = 0;
 let shopOffers = [];
 let shopSoldIds = new Set();
-const SHOP_PRICES = { common: 3, uncommon: 5, rare: 8, legendary: 12 };
+const SHOP_PRICES = { common: 3, uncommon: 4, rare: 7, legendary: 10 };
 
 function t(key, ...args) {
     let str = LANG[currentLang][key] || LANG['pt-BR'][key] || key;
@@ -1978,8 +1978,8 @@ function checkShuffleEnd() {
             // Passed Final Shuffle! Victory.
             endRun(true);
         } else {
-            // Moedas da lojinha: base 3 + 1 a cada 25 pts acima da meta
-            lastCoinsEarned = 3 + Math.floor((shuffleScore - s.target) / 25);
+            // Moedas da lojinha: base 4 + 1 a cada 20 pts acima da meta
+            lastCoinsEarned = 4 + Math.floor((shuffleScore - s.target) / 20);
             runCoins += lastCoinsEarned;
             // Passed Small or Big. Show results screen.
             showScreen('shuffleResult');
