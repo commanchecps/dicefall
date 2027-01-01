@@ -216,7 +216,7 @@ body::after {
 }
 
 .menu-art-panel::before {
-    content: "MATRIX STATUS: ACTIVE";
+    content: "DOMINO + TETRIS";
     position: absolute;
     top: 6px;
     left: 8px;
@@ -228,7 +228,7 @@ body::after {
 }
 
 .menu-art-panel::after {
-    content: "SYS-INIT";
+    content: "★ ×MULT";
     position: absolute;
     bottom: 6px;
     right: 8px;
@@ -236,98 +236,6 @@ body::after {
     font-size: 8px;
     color: var(--accent-color);
     opacity: 0.6;
-}
-
-.art-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    position: relative;
-    height: 100%;
-    width: 100%;
-}
-
-.art-t-piece {
-    display: grid;
-    grid-template-columns: repeat(3, 14px);
-    grid-template-rows: repeat(2, 14px);
-    gap: 1px;
-    position: absolute;
-    top: 45px;
-    animation: fall-rotate 4s infinite linear;
-}
-
-.art-t-piece .block {
-    background-color: #000;
-    border: 2px solid #fff;
-    box-sizing: border-box;
-}
-
-.art-t-piece .b1 { grid-column: 2; grid-row: 1; }
-.art-t-piece .b2 { grid-column: 1; grid-row: 2; }
-.art-t-piece .b3 { grid-column: 2; grid-row: 2; }
-.art-t-piece .b4 { grid-column: 3; grid-row: 2; }
-
-.art-domino {
-    width: 28px;
-    height: 56px;
-    border: 3px solid #fff;
-    border-radius: 3px;
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    bottom: 12px;
-    background-color: #000;
-}
-
-.art-domino .divider {
-    height: 3px;
-    background-color: #fff;
-    width: 100%;
-}
-
-.art-domino .half {
-    flex: 1;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(3, 1fr);
-    padding: 1px;
-    justify-items: center;
-    align-items: center;
-}
-
-.art-domino .pip {
-    width: 3.5px;
-    height: 3.5px;
-    background-color: #fff;
-    border-radius: 50%;
-}
-
-@keyframes fall-rotate {
-    0% {
-        transform: translateY(-80px) rotate(0deg);
-        opacity: 0;
-    }
-    10% {
-        opacity: 1;
-    }
-    45% {
-        transform: translateY(-14px) rotate(0deg);
-    }
-    75% {
-        transform: translateY(-14px) rotate(0deg);
-        opacity: 1;
-    }
-    90% {
-        opacity: 0;
-        transform: translateY(-14px) rotate(0deg);
-    }
-    100% {
-        transform: translateY(-80px) rotate(0deg);
-        opacity: 0;
-    }
 }
 
 /* Custom Domino Buttons styled completely in CSS to support i18n overlay */
@@ -1528,7 +1436,7 @@ body::after {
         display: none !important;
     }
     
-    #btn-menu-back {
+    #btn-pause {
         position: absolute !important;
         top: 2vh !important;
         right: 2vw !important;
@@ -1699,7 +1607,7 @@ html, body { height: 100dvh; }
     .info-sidebar { padding: 0 2px !important; }
     .next-piece-display canvas, .hold-piece-display canvas { width: 44px !important; height: 44px !important; }
     .actions-panel { display: flex !important; flex-direction: column; gap: 4px; }
-    #btn-menu-back { position: static !important; padding: 6px 8px !important; font-size: 11px !important; }
+    #btn-pause { position: static !important; padding: 6px 8px !important; font-size: 11px !important; }
     .mobile-pad { width: min(94dvw, 330px) !important; bottom: 6px !important; padding: 6px !important; }
     .pad-btn { width: 58px !important; height: 42px !important; }
     .pad-center { width: 66px !important; }
@@ -1711,7 +1619,9 @@ html, body { height: 100dvh; }
     .screen { padding: 6px 10px !important; gap: 8px !important; overflow-y: auto !important; }
     #menu-screen.active { height: 100dvh !important; width: 100dvw !important; }
     .menu-cabinet { height: 100% !important; padding: 10px 18px !important; gap: 6px !important; }
-    .menu-art-panel { display: none !important; }
+    .menu-art-panel { height: 68px !important; margin-bottom: 0 !important; }
+    .fusion-stage { --cell: 20px; }
+    .f-chip { width: 28px; height: 28px; margin-top: -14px; }
     .menu-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; }
     .btn-domino { height: 40px !important; }
     .credits { display: none !important; }
@@ -1728,7 +1638,7 @@ html, body { height: 100dvh; }
     .next-piece-display canvas, .hold-piece-display canvas { width: 46px !important; height: 46px !important; }
     .upgrades-panel { flex-direction: column !important; align-items: center !important; }
     .actions-panel { display: flex !important; gap: 4px; }
-    #btn-menu-back { position: static !important; padding: 5px 8px !important; font-size: 11px !important; }
+    #btn-pause { position: static !important; padding: 5px 8px !important; font-size: 11px !important; }
     .mobile-pad { display: block !important; width: 150px !important; left: auto !important; right: 6px !important; bottom: 6px !important; transform: none !important; padding: 5px !important; }
     .pad-btn { width: 42px !important; height: 32px !important; font-size: 15px !important; }
     .pad-center { width: 48px !important; font-size: 9px !important; }
@@ -1746,5 +1656,206 @@ html, body { height: 100dvh; }
     .next-piece-display canvas, .hold-piece-display canvas { width: 34px !important; height: 34px !important; }
     .upgrades-panel { flex-direction: column !important; }
     .actions-panel { flex: 0 0 64px !important; justify-content: center !important; }
-    #btn-menu-back, #btn-recycle { width: 100% !important; font-size: 10px !important; padding: 5px 2px !important; }
+    #btn-pause, #btn-recycle { width: 100% !important; font-size: 10px !important; padding: 5px 2px !important; }
+}
+
+/* ===== Menu de pausa in game (anti-trapaça) =====
+   Overlay 100% opaco, sem fade/blur: nada da partida (tabuleiro, peça
+   atual, próxima, HUD, melhorias, pad) pode ser estudado na pausa. */
+#pause-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    width: 100dvw;
+    height: 100dvh;
+    background-color: #000;
+    z-index: 500;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
+}
+#pause-overlay.active { display: flex; }
+#pause-title {
+    font-family: var(--font-heading);
+    font-size: clamp(32px, 9dvw, 56px);
+    letter-spacing: 4px;
+    color: #fff;
+    margin: 0;
+}
+#pause-note {
+    font-family: var(--font-main);
+    font-size: 13px;
+    color: #fff;
+    opacity: 0.75;
+    margin: 0 0 12px 0;
+}
+#pause-overlay .btn-retro {
+    width: min(320px, 82dvw);
+    padding: 14px 10px;
+    font-size: 15px;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+    #pause-overlay { gap: 10px; padding: 12px; }
+    #pause-title { font-size: 34px; }
+    #pause-note { margin-bottom: 4px; }
+    #pause-overlay .btn-retro { padding: 9px 10px; font-size: 13px; }
+}
+
+/* ===== Animação de fusão do menu: dominó + Tetris → evolui (roguelike) =====
+   Dois dominós (5|3 e 5|3) se aproximam e se fundem num tetrominó O;
+   os números iguais se ligam (elos verticais, a mecânica central), pulso
+   de brilho na fusão e a peça evolui: ★, contorno duplo tracejado,
+   moeda e ×2 ao redor. Loop CSS puro, só preto e branco.
+   Estado base (sem animação) = peça fundida e evoluída. */
+.fusion-stage {
+    --cell: clamp(24px, 4.2dvh, 34px);
+    position: relative;
+    width: min(320px, 86vw);
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+.f-piece {
+    position: relative;
+    width: calc(var(--cell) * 2);
+    height: calc(var(--cell) * 2);
+    animation: f-piece 6s ease-in-out infinite;
+}
+.f-domino {
+    position: absolute;
+    left: 0;
+    width: calc(var(--cell) * 2);
+    height: var(--cell);
+    display: flex;
+    border: 3px solid #fff;
+    border-radius: 4px;
+    background: #fff;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+.f-dom-a { top: 0; border-bottom: 3px solid #000; animation: f-dom-a 6s ease-in-out infinite; }
+.f-dom-b { top: var(--cell); animation: f-dom-b 6s ease-in-out infinite; }
+.f-cell {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    padding: 12%;
+    justify-items: center;
+    align-items: center;
+    box-sizing: border-box;
+}
+.f-domino .f-cell + .f-cell { border-left: 3px solid #000; }
+.f-pip {
+    width: calc(var(--cell) * 0.17);
+    height: calc(var(--cell) * 0.17);
+    min-width: 3px;
+    min-height: 3px;
+    background: #000;
+    border-radius: 50%;
+}
+/* Elos: ligação vertical entre números iguais (5-5 e 3-3) */
+.f-elo {
+    position: absolute;
+    top: calc(var(--cell) * 0.72);
+    width: 7px;
+    height: calc(var(--cell) * 0.56);
+    margin-left: -3.5px;
+    background: #000;
+    border: 2px solid #fff;
+    border-radius: 4px;
+    box-shadow: 0 0 10px #fff;
+    animation: f-elo 6s ease-in-out infinite;
+}
+.f-elo-1 { left: calc(var(--cell) * 0.5); }
+.f-elo-2 { left: calc(var(--cell) * 1.5); }
+/* Evolução roguelike: estrela, contorno duplo, moeda e ×Mult */
+.f-star {
+    position: absolute;
+    top: calc(var(--cell) * -0.62);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: calc(var(--cell) * 0.72);
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 0 10px #fff;
+    animation: f-star 6s ease-in-out infinite;
+}
+.f-frame {
+    position: absolute;
+    inset: -9px;
+    border: 2px dashed #fff;
+    border-radius: 8px;
+    animation: f-frame 6s ease-in-out infinite;
+}
+.f-chip {
+    position: absolute;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    margin-top: -17px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #000;
+    color: #fff;
+    font-family: var(--font-main);
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    animation: f-chip 6s ease-in-out infinite;
+}
+.f-chip-coin { left: 4%; font-size: 19px; }
+.f-chip-mult { right: 4%; font-size: 12px; }
+
+@keyframes f-dom-a {
+    0% { transform: translate(calc(var(--cell) * -2.5), calc(var(--cell) * -0.4)) rotate(-12deg); opacity: 0; }
+    10% { opacity: 1; }
+    30%, 88% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+    96%, 100% { transform: translate(calc(var(--cell) * -2.5), calc(var(--cell) * -0.4)) rotate(-12deg); opacity: 0; }
+}
+@keyframes f-dom-b {
+    0% { transform: translate(calc(var(--cell) * 2.5), calc(var(--cell) * 0.4)) rotate(12deg); opacity: 0; }
+    10% { opacity: 1; }
+    30%, 88% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+    96%, 100% { transform: translate(calc(var(--cell) * 2.5), calc(var(--cell) * 0.4)) rotate(12deg); opacity: 0; }
+}
+@keyframes f-piece {
+    0%, 30% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+    37% { transform: scale(1.12); filter: drop-shadow(0 0 16px rgba(255,255,255,0.95)); }
+    45% { transform: scale(1); filter: drop-shadow(0 0 7px rgba(255,255,255,0.55)); }
+    62% { transform: translateY(-3px) scale(1); filter: drop-shadow(0 0 7px rgba(255,255,255,0.55)); }
+    80%, 88% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 7px rgba(255,255,255,0.55)); }
+    96%, 100% { transform: scale(0.94); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+}
+@keyframes f-elo {
+    0%, 33% { opacity: 0; transform: scaleY(0.2); }
+    42%, 88% { opacity: 1; transform: scaleY(1); }
+    96%, 100% { opacity: 0; transform: scaleY(0.2); }
+}
+@keyframes f-star {
+    0%, 46% { opacity: 0; transform: translateX(-50%) scale(0.2) rotate(-40deg); }
+    56% { opacity: 1; transform: translateX(-50%) scale(1.25) rotate(8deg); }
+    64%, 88% { opacity: 1; transform: translateX(-50%) scale(1) rotate(0deg); }
+    96%, 100% { opacity: 0; transform: translateX(-50%) scale(0.2) rotate(-40deg); }
+}
+@keyframes f-frame {
+    0%, 48% { opacity: 0; transform: scale(0.9); }
+    60%, 88% { opacity: 0.9; transform: scale(1); }
+    96%, 100% { opacity: 0; transform: scale(0.9); }
+}
+@keyframes f-chip {
+    0%, 48% { opacity: 0; transform: translateY(10px) scale(0.7); }
+    60%, 88% { opacity: 1; transform: translateY(0) scale(1); }
+    96%, 100% { opacity: 0; transform: translateY(10px) scale(0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .f-piece, .f-dom-a, .f-dom-b, .f-elo, .f-star, .f-frame, .f-chip {
+        animation: none !important;
+    }
 }

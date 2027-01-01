@@ -153,3 +153,39 @@ emulação de celular (412×915, 915×412 e 360×740), 18/18 checagens com
 prints das etapas (menu, intro, jogo em retrato, giro para paisagem no
 meio da partida e volta, aviso SEM ELO, loja e chefão), incluindo
 slide nas duas orientações e ausência de sobreposição do HUD.
+## Pausa in game anti-trapaça e animação de fusão do menu (v1.3)
+
+Pedido do Thiago depois de testar a v1.2: faltava menu de pausa, e na
+pausa a tela deve ficar escondida para o jogador não pausar para pensar.
+Também a animação inicial era conflitante (peça de Tetris caindo atrás
+de um dominó) e deveria virar uma fusão roguelike + dominó + Tetris.
+
+- **Botão PAUSAR** (❚❚) durante a partida, no lugar do antigo SAIR
+  (voltar ao menu agora fica dentro da pausa); Esc/P também pausa/retoma
+  — antes o P pausava mas o guard do teclado impedia retomar.
+- **Overlay 100% opaco** preto em tela cheia, sem fade/blur: tabuleiro,
+  peça atual, próxima peça, HUD, melhorias e pad ficam escondidos.
+  Título PAUSADO + Continuar / Reiniciar run / Voltar ao menu (pt-BR/en).
+  Defesa extra: o canvas é apagado enquanto pausado.
+- **Congelamento real**: queda automática, animação de limpeza,
+  partículas, gestos de slide, pad e teclas não avançam a partida;
+  continuar retoma exatamente do mesmo estado, sem salto de tempo.
+- **Pausa automática** por `visibilitychange`/`pagehide` durante a
+  partida (app em segundo plano/tela apagada); fora da partida
+  (menu/loja/intro) não pausa. Ao voltar, continua pausado até o
+  jogador retomar manualmente.
+- **Animação de fusão do menu** (CSS puro, só preto e branco): dois
+  dominós 5|3 se aproximam e se fundem num tetrominó O, os números
+  iguais se ligam com elos (a mecânica central) com pulso de brilho, e
+  a peça evolui — ★, contorno duplo tracejado, moeda e ×2 ao redor —
+  antes de reiniciar o loop de 6s. Legível em retrato e paisagem
+  (painel compacto visível também em paisagem), sem sobrepor título ou
+  botões, e respeita `prefers-reduced-motion` mostrando a peça fundida
+  e evoluída parada.
+
+QA: harness 14/14 e navegador headless com emulação de celular 20/20
+(overlay cobrindo a tela toda com opacidade 1 e fundo preto, peça
+congelada com gestos/pad/teclas tentando mover, giro pausado, Esc/P,
+pausa automática simulada, reiniciar/menu pela pausa, slide sem pausa,
+frames da fusão em retrato/paisagem), com prints e GIF do loop em
+`qa-v1.3/`.

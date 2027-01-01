@@ -183,6 +183,11 @@ const LANG = {
         backToMenu: 'VOLTAR AO MENU',
         paused: 'JOGO PAUSADO',
         pressP: 'Pressione P para continuar',
+        pauseBtn: '❚❚ PAUSAR',
+        pauseTitle: 'PAUSADO',
+        pauseNote: 'A partida fica escondida durante a pausa.',
+        resumeGame: 'CONTINUAR',
+        restartRun: 'REINICIAR RUN',
         dragHandle: 'ARRASTAR',
         collection: 'COLEÇÃO',
         unlockedCount: '{0}/{1} desbloqueados',
@@ -234,6 +239,11 @@ const LANG = {
         backToMenu: 'BACK TO MENU',
         paused: 'GAME PAUSED',
         pressP: 'Press P to continue',
+        pauseBtn: '❚❚ PAUSE',
+        pauseTitle: 'PAUSED',
+        pauseNote: 'The board stays hidden while paused.',
+        resumeGame: 'RESUME',
+        restartRun: 'RESTART RUN',
         dragHandle: 'DRAG',
         collection: 'COLLECTION',
         unlockedCount: '{0}/{1} unlocked',
@@ -731,6 +741,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // Setup Game Screen Transitions
 function showScreen(screenId, extraParam = null) {
+    if (screenId !== 'game') hidePauseOverlay();
     activeScreen = screenId;
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     
@@ -797,7 +808,12 @@ function updateLanguageTexts() {
     document.getElementById('lbl-next').innerText = t('next');
     document.getElementById('lbl-hold').innerText = 'HOLD';
     document.getElementById('lbl-upgrades').innerText = 'MELHORIAS';
-    document.getElementById('btn-menu-back').innerText = t('backToMenu');
+    document.getElementById('btn-pause').innerText = t('pauseBtn');
+    document.getElementById('pause-title').innerText = t('pauseTitle');
+    document.getElementById('pause-note').innerText = t('pauseNote');
+    document.getElementById('btn-pause-resume').innerText = t('resumeGame');
+    document.getElementById('btn-pause-restart').innerText = t('restartRun');
+    document.getElementById('btn-pause-menu').innerText = t('backToMenu');
     
     // Drag handle & mobile buttons
     const dragHandle = document.getElementById('lbl-drag-handle');
@@ -930,19 +946,43 @@ function initButtonListeners() {
         recycleAction();
     });
 
-    document.getElementById('btn-menu-back').addEventListener('click', () => {
-        isPaused = true;
-        if (confirm(currentLang === 'pt-BR' ? "Quer mesmo sair do jogo e perder o progresso?" : "Do you really want to quit and lose progress?")) {
-            showScreen('menu');
-        } else {
-            isPaused = false;
-        }
+    document.getElementById('btn-pause').addEventListener('click', () => {
+        pauseGame();
+    });
+
+    document.getElementById('btn-pause-resume').addEventListener('click', () => {
+        resumeGame();
+    });
+
+    document.getElementById('btn-pause-restart').addEventListener('click', () => {
+        hidePauseOverlay();
+        startNewRun();
+    });
+
+    document.getElementById('btn-pause-menu').addEventListener('click', () => {
+        hidePauseOverlay();
+        showScreen('menu');
+    });
+
+    // Pausa automática ao sair da tela (app em segundo plano/tela apagada):
+    // não volta com a peça já caída nem dá para estudar o tabuleiro.
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) pauseGame();
+    });
+    window.addEventListener('pagehide', () => {
+        pauseGame();
     });
 }
 
 // Keyboard Input Handler
 function initKeyListeners() {
     document.addEventListener('keydown', event => {
+        if (activeScreen === 'game' && !isGameOver &&
+            (event.code === 'Escape' || event.code === 'KeyP')) {
+            event.preventDefault();
+            togglePause();
+            return;
+        }
         if (activeScreen !== 'game' || isPaused || isGameOver || isClearingAnimation) return;
 
         switch (event.code) {
@@ -965,9 +1005,6 @@ function initKeyListeners() {
                 break;
             case 'Space':
                 hardDrop();
-                break;
-            case 'KeyP':
-                isPaused = !isPaused;
                 break;
             case 'KeyH':
                 holdPieceAction();
@@ -1238,6 +1275,7 @@ function startShuffleGameplay() {
     hasHeldThisTurn = false;
     
     isPaused = false;
+    hidePauseOverlay();
     isGameOver = false;
     isClearingAnimation = false;
     matchingCells = [];
@@ -2232,7 +2270,10 @@ function update(time = 0) {
     if (activeScreen !== 'game' || isGameOver) return;
     
     if (isPaused) {
-        drawPauseScreen();
+        // Congelado: sem queda, sem animação de limpeza, sem partículas.
+        // O overlay opaco cobre a tela; apagar o canvas é defesa extra.
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         lastTime = time;
         requestAnimationFrame(update);
         return;
@@ -2290,17 +2331,36 @@ function update(time = 0) {
     requestAnimationFrame(update);
 }
 
-// Draw paused game state
-function drawPauseScreen() {
-    ctx.fillStyle = 'rgba(8, 8, 8, 0.05)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '18px "Silkscreen", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(t('paused'), canvas.width / 2, canvas.height / 2);
-    ctx.font = '10px "JetBrains Mono", monospace';
-    ctx.fillText(t('pressP'), canvas.width / 2, canvas.height / 2 + 30);
+// ===== Menu de pausa in game (anti-trapaça) =====
+// Ao pausar, um overlay preto 100% opaco cobre a tela inteira: tabuleiro,
+// peça atual, próxima peça, HUD, melhorias e pad ficam escondidos para o
+// jogador não pausar para pensar/estudar a partida.
+function pauseGame() {
+    if (activeScreen !== 'game' || isGameOver || isPaused) return;
+    isPaused = true;
+    const overlay = document.getElementById('pause-overlay');
+    if (overlay) overlay.classList.add('active');
+}
+
+function resumeGame() {
+    if (!isPaused) return;
+    isPaused = false;
+    const overlay = document.getElementById('pause-overlay');
+    if (overlay) overlay.classList.remove('active');
+    // Retoma do mesmo estado, sem salto de tempo da queda automática.
+    lastTime = performance.now();
+}
+
+function togglePause() {
+    if (isPaused) resumeGame();
+    else pauseGame();
+}
+
+// Limpa o estado de pausa sem retomar (reiniciar run / voltar ao menu).
+function hidePauseOverlay() {
+    isPaused = false;
+    const overlay = document.getElementById('pause-overlay');
+    if (overlay) overlay.classList.remove('active');
 }
 
 // Core drawing engine

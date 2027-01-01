@@ -23,30 +23,23 @@
                     <p class="subtitle">DOMINO TETRIS ROGUELIKE</p>
                 </div>
                 
-                <div class="menu-art-panel">
-                    <div class="art-container">
-                        <div class="art-t-piece">
-                            <div class="block b1"></div>
-                            <div class="block b2"></div>
-                            <div class="block b3"></div>
-                            <div class="block b4"></div>
+                <div class="menu-art-panel" aria-hidden="true">
+                    <!-- Fusão: dois dominós se juntam num tetrominó O, os
+                         números iguais se ligam (elo) e a peça evolui (★/×Mult) -->
+                    <div class="fusion-stage">
+                        <span class="f-chip f-chip-coin">◉</span>
+                        <div class="f-piece">
+                            <div class="f-frame"></div>
+                            <div class="f-domino f-dom-a"><div class="f-cell"><span class="f-pip" style="grid-column:1;grid-row:1"></span><span class="f-pip" style="grid-column:3;grid-row:1"></span><span class="f-pip" style="grid-column:2;grid-row:2"></span><span class="f-pip" style="grid-column:1;grid-row:3"></span><span class="f-pip" style="grid-column:3;grid-row:3"></span></div><div class="f-cell"><span class="f-pip" style="grid-column:1;grid-row:1"></span><span class="f-pip" style="grid-column:2;grid-row:2"></span><span class="f-pip" style="grid-column:3;grid-row:3"></span></div></div>
+                            <div class="f-domino f-dom-b"><div class="f-cell"><span class="f-pip" style="grid-column:1;grid-row:1"></span><span class="f-pip" style="grid-column:3;grid-row:1"></span><span class="f-pip" style="grid-column:2;grid-row:2"></span><span class="f-pip" style="grid-column:1;grid-row:3"></span><span class="f-pip" style="grid-column:3;grid-row:3"></span></div><div class="f-cell"><span class="f-pip" style="grid-column:1;grid-row:1"></span><span class="f-pip" style="grid-column:2;grid-row:2"></span><span class="f-pip" style="grid-column:3;grid-row:3"></span></div></div>
+                            <span class="f-elo f-elo-1"></span>
+                            <span class="f-elo f-elo-2"></span>
+                            <span class="f-star">★</span>
                         </div>
-                        <div class="art-domino">
-                            <div class="half top-half">
-                                <div class="pip" style="grid-column:2; grid-row:2;"></div>
-                            </div>
-                            <div class="divider"></div>
-                            <div class="half bottom-half">
-                                <div class="pip" style="grid-column:1; grid-row:1;"></div>
-                                <div class="pip" style="grid-column:3; grid-row:1;"></div>
-                                <div class="pip" style="grid-column:2; grid-row:2;"></div>
-                                <div class="pip" style="grid-column:1; grid-row:3;"></div>
-                                <div class="pip" style="grid-column:3; grid-row:3;"></div>
-                            </div>
-                        </div>
+                        <span class="f-chip f-chip-mult">×2</span>
                     </div>
                 </div>
-                
+
                 <div class="menu-actions">
                     <button id="btn-start" class="btn-domino">INICIAR RUN</button>
                     <button id="btn-how-to" class="btn-domino btn-secondary">COMO JOGAR</button>
@@ -223,7 +216,7 @@
 
                     <div class="actions-panel">
                         <button id="btn-recycle" class="btn-retro btn-secondary" style="display: none;">♻️ RECICLAR</button>
-                        <button id="btn-menu-back" class="btn-retro btn-danger">SAIR</button>
+                        <button id="btn-pause" class="btn-retro" aria-label="Pausar">❚❚ PAUSAR</button>
                     </div>
                 </div>
             </div>
@@ -246,6 +239,15 @@
                     <button id="pad-recycle" class="pad-btn pad-secondary" style="display: none;">♻️</button>
                 </div>
                 <div class="pad-handle">⠿ <span id="lbl-drag-handle">ARRASTAR</span></div>
+            </div>
+
+            <!-- PAUSE OVERLAY: opaco, esconde a partida inteira (anti-trapaça) -->
+            <div id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+                <h2 id="pause-title">PAUSADO</h2>
+                <p id="pause-note">A partida fica escondida durante a pausa.</p>
+                <button id="btn-pause-resume" class="btn-retro">CONTINUAR</button>
+                <button id="btn-pause-restart" class="btn-retro btn-secondary">REINICIAR RUN</button>
+                <button id="btn-pause-menu" class="btn-retro btn-secondary">VOLTAR AO MENU</button>
             </div>
         </div>
     </div>
