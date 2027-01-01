@@ -227,3 +227,51 @@ sujo e posição inválida/gigante, viewports 412×915 (DPR 3), 915×412,
 pad×tabuleiro em todas, arrasto clampado, recolher/mostrar com
 persistência após reload, slide e pausa opaca sem regressão. Prints
 antes/depois em `qa-v1.4/`.
+
+## v1.5 — trava de eixo, vida extra rewarded e preparação Play Store
+
+### Trava de eixo do gesto (axis lock)
+Pedido do Thiago: no slide para baixo, uma deriva lateral leve mudava a
+coluna e causava erros. Agora o gesto decide a direção dominante com
+histerese: só trava após 14px e com o eixo dominante ≥1,7× o outro;
+diagonal ambígua não move nada até a intenção ficar clara. Travado
+VERTICAL, a coluna fica congelada até soltar o dedo (nem o flick de
+hard drop muda de coluna). Travado HORIZONTAL, não há soft drop
+acidental. Depois de travado, não destrava no mesmo gesto — só soltando
+e tocando de novo. Toque curto continua girando e o slide horizontal
+segue célula a célula.
+
+QA: harness 14/14; gestos simulados em Chromium emulado 7/7 (deriva
+leve e forte no slide vertical, flick diagonal na coluna original,
+slide horizontal com deriva vertical sem descer, diagonal ambígua
+parada até dominar, gesto novo volta a mover lateral, toque gira).
+
+### Vida extra: anúncio rewarded opt-in (AdMob)
+Monetização definida pelo Thiago: só anúncio premiado opcional, sem
+banner/intersticial — o jogo o mais livre de ads possível. Ao falhar a
+meta de um embaralhamento, oferece "assistir anúncio: +5 peças" uma vez
+por run, mantendo pontos, tabuleiro e melhorias; recompensa só no
+callback de anúncio completo (fechar antes não concede). Sem rede ou sem
+anúncio carregado, o botão fica desabilitado e a run encerra normalmente;
+offline o jogo continua jogável. Ponte JS↔nativo `window.DicefallAds`
+no wrapper Android, consentimento UMP a cada abertura e opções de
+privacidade na tela de Política de Privacidade do app. Build atual usa
+os IDs de TESTE oficiais do Google; os reais entram em `AdsConfig.java`
++ meta-data do manifest quando o app/bloco forem criados no AdMob.
+
+QA do fluxo (ponte mockada em emulação): 4/4 — oferta sem encerrar a
+run, fechar sem recompensa não concede, assistir completo concede +5 e
+continua mantendo pontos, segunda falha na mesma run não reoferece.
+Validação com anúncio de teste no aparelho fica para o Thiago.
+
+### Preparação Play Store
+AAB de release assinado com o keystore existente (chave de upload),
+targetSdk 36 (exigência atual para novos apps), versionCode 6/1.5,
+validado com bundletool. Assets da ficha (ícone 512, feature graphic
+1024×500, 5 screenshots 1080×1920/1920×1080), textos pt-BR/en, política
+de privacidade (Govea Games, thiago.govea@gmail.com, cobrindo o SDK do
+AdMob), respostas de formulários (Data safety com a divulgação oficial
+do SDK, classificação, público-alvo, "contém anúncios" = rewarded
+opcional) e checklist completo (AdMob, app-ads.txt, consentimento,
+teste fechado 12/14 se aplicável à conta) no pacote
+`dicefall-play-store.zip`. Jogo gratuito durante os testes.
