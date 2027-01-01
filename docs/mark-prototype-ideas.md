@@ -60,8 +60,12 @@ metas por rodada, lojinha de relíquias e chefões).
 
 ## Plano sugerido para esta branch
 
-1. Ligar as melhorias já catalogadas na pontuação (começar por Cascata,
-   Dominó Perfeito e Curinga) e corrigir `totalPairs`.
+1. ~~Ligar as melhorias já catalogadas na pontuação (começar por Cascata,
+   Dominó Perfeito e Curinga) e corrigir `totalPairs`.~~ Feito em
+   2026-12-31 (commit `1b982b1`): Cascata com gravidade por coluna e
+   +0.5 Mult por cadeia, Dominó Perfeito +15 Chips por dominó de metades
+   iguais na linha, Curinga como bloco ★ que combina com qualquer valor
+   e pontua o valor combinado, e `totalPairs` contando todos os pares.
 2. Adicionar fantasma de pouso + aviso de linha sem elo.
 3. Experimentar o modo calmo atrás de uma flag/melhoria.
 4. Testar a regra da linha travada como chefão do embaralhamento final.
