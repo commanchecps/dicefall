@@ -50,6 +50,7 @@
                 
                 <div class="credits">
                     Layout e Peças usando a fonte <a href="https://speakthesky.itch.io/typeface-dicier" target="_blank" rel="noopener">Dicier</a> por Speak the Sky (CC BY 4.0).
+                    <br><button id="btn-privacy" class="credits-link" type="button">Política de Privacidade</button>
                 </div>
             </div>
         </div>
@@ -62,6 +63,16 @@
                     <!-- Loaded dynamically via JS -->
                 </div>
                 <button id="btn-close-modal" class="btn-retro">ENTENDI</button>
+            </div>
+        </div>
+
+        <!-- PRIVACY POLICY MODAL -->
+        <div id="privacy-modal" class="modal">
+            <div class="modal-content">
+                <h2 id="modal-privacy-title" class="modal-title">PRIVACIDADE</h2>
+                <div id="privacy-content" class="instructions"></div>
+                <button id="btn-privacy-options" class="btn-retro">OPÇÕES DE PRIVACIDADE (ANÚNCIOS)</button>
+                <button id="btn-close-privacy" class="btn-retro">FECHAR</button>
             </div>
         </div>
 
@@ -132,6 +143,11 @@
             <div class="defeat-panel">
                 <p id="lbl-defeat-reason">Meta não alcançada</p>
                 <div id="defeat-score-val" class="stat-value highlight">000000</div>
+            </div>
+            <div id="rewarded-offer" style="display:none">
+                <p id="lbl-rewarded-offer">Meta não alcançada. Quer continuar?</p>
+                <button id="btn-rewarded-watch" class="btn-retro">▶ ASSISTIR ANÚNCIO: +5 PEÇAS</button>
+                <button id="btn-rewarded-decline" class="btn-retro">NÃO, OBRIGADO</button>
             </div>
             <button id="btn-defeat-menu" class="btn-retro">VOLTAR AO MENU</button>
         </div>
