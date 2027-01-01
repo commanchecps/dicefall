@@ -278,6 +278,79 @@ let calmMode = localStorage.getItem('dicefallCalm') === '1';
 // Moedas da run (lojinha entre embaralhamentos)
 let runCoins = 0;
 let lastCoinsEarned = 0;
+
+// Vida extra via anúncio rewarded OPT-IN (AdMob): o jogador só vê
+// anúncio se quiser continuar. Sem banner, sem intersticial.
+// Recompensa parametrizada: +5 peças no embaralhamento atual,
+// mantendo pontos, tabuleiro e melhorias, uma vez por run.
+const REWARDED_CONFIG = { maxPerRun: 1, rewardPieces: 5 };
+let rewardedUsedThisRun = 0;
+let rewardedPending = false; // oferta na tela, run ainda não encerrada
+let rewardedAdReady = false;
+let rewardedShowing = false;
+
+function rewardedBridge() {
+    return (typeof window !== 'undefined' && window.DicefallAds) ? window.DicefallAds : null;
+}
+function canOfferRewarded() {
+    return !!rewardedBridge() && rewardedUsedThisRun < REWARDED_CONFIG.maxPerRun;
+}
+function updateRewardedOfferUI() {
+    const offer = document.getElementById('rewarded-offer');
+    if (!offer) return;
+    const show = rewardedPending && canOfferRewarded();
+    offer.style.display = show ? 'block' : 'none';
+    const menuBtn = document.getElementById('btn-defeat-menu');
+    if (menuBtn) menuBtn.style.display = show ? 'none' : '';
+    if (!show) return;
+    const en = currentLang === 'en';
+    const title = document.querySelector('#run-failed-screen .defeat-title-dramatic');
+    if (title) title.innerText = en ? 'TARGET MISSED' : 'META NÃO ALCANÇADA';
+    document.getElementById('lbl-rewarded-offer').innerText = en
+        ? `Target missed. Watch an optional ad to continue with +${REWARDED_CONFIG.rewardPieces} pieces?`
+        : `Meta não alcançada. Assistir a um anúncio opcional para continuar com +${REWARDED_CONFIG.rewardPieces} peças?`;
+    const watch = document.getElementById('btn-rewarded-watch');
+    watch.innerText = rewardedShowing
+        ? (en ? 'SHOWING AD…' : 'EXIBINDO ANÚNCIO…')
+        : rewardedAdReady
+            ? (en ? `▶ WATCH AD: +${REWARDED_CONFIG.rewardPieces} PIECES` : `▶ ASSISTIR ANÚNCIO: +${REWARDED_CONFIG.rewardPieces} PEÇAS`)
+            : (en ? 'AD NOT AVAILABLE YET…' : 'ANÚNCIO AINDA INDISPONÍVEL…');
+    watch.disabled = !rewardedAdReady || rewardedShowing;
+    document.getElementById('btn-rewarded-decline').innerText = en ? 'NO, THANKS' : 'NÃO, OBRIGADO';
+}
+// Callbacks chamados pela ponte nativa (wrapper Android / Capacitor).
+window.onRewardedAdReady = function(ready) {
+    rewardedAdReady = !!ready;
+    updateRewardedOfferUI();
+};
+window.onRewardedEarned = function() {
+    if (!rewardedPending) return;
+    rewardedUsedThisRun++;
+    rewardedPending = false;
+    rewardedShowing = false;
+    rewardedAdReady = false;
+    piecesRemaining += REWARDED_CONFIG.rewardPieces;
+    isGameOver = false;
+    // Volta ao jogo SEM resetar tabuleiro/pontos/melhorias
+    // (showScreen('game') reiniciaria o embaralhamento).
+    activeScreen = 'game';
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    document.getElementById('game-screen').classList.add('active');
+    updateRewardedOfferUI();
+    spawnPiece();
+    updateHUD();
+    lastTime = performance.now();
+    requestAnimationFrame(update);
+};
+window.onRewardedClosed = function(earned) {
+    rewardedShowing = false;
+    if (!earned) updateRewardedOfferUI(); // fechou antes: sem recompensa
+};
+window.onRewardedFailed = function() {
+    rewardedShowing = false;
+    rewardedAdReady = false;
+    updateRewardedOfferUI();
+};
 let shopOffers = [];
 let shopSoldIds = new Set();
 const SHOP_PRICES = { common: 3, uncommon: 4, rare: 7, legendary: 10 };
@@ -897,6 +970,34 @@ function initButtonListeners() {
     document.getElementById('btn-close-modal').addEventListener('click', () => {
         document.getElementById('how-to-modal').classList.remove('active');
     });
+
+    // Política de privacidade dentro do app (exigência da Play Store):
+    // texto offline, coerente com o app real — sem coleta, sem internet.
+    const privacyBtn = document.getElementById('btn-privacy');
+    if (privacyBtn) privacyBtn.addEventListener('click', () => {
+        const en = currentLang === 'en';
+        document.getElementById('modal-privacy-title').innerText = en ? 'PRIVACY POLICY' : 'POLÍTICA DE PRIVACIDADE';
+        document.getElementById('btn-close-privacy').innerText = en ? 'CLOSE' : 'FECHAR';
+        document.getElementById('privacy-content').innerHTML = en
+            ? '<p><strong>Dicefall itself does not collect personal data.</strong></p>' +
+              '<p>The game has no accounts and no in-app purchases, and no mandatory ads. The only ad is optional: if you choose to watch a rewarded ad for an extra life, Google AdMob may collect device/advertising identifiers, IP address (approximate location), ad interactions and diagnostics for advertising, analytics and fraud prevention, as described in Google\'s policies. If you never tap that option, no ad is shown. The game remains fully playable offline.</p>' +
+              '<p>Game statistics and preferences (such as language, calm mode and control layout) are stored only on your device and never leave it. Uninstalling the game deletes this data.</p>' +
+              '<p>Developer: Govea Games. Contact: thiago.govea@gmail.com</p>'
+            : '<p><strong>O Dicefall em si não coleta dados pessoais.</strong></p>' +
+              '<p>O jogo não tem contas nem compras no app, e nenhum anúncio obrigatório. O único anúncio é opcional: se você escolher assistir a um anúncio premiado por uma vida extra, o Google AdMob pode coletar identificadores do dispositivo/de publicidade, endereço IP (localização aproximada), interações com o anúncio e diagnósticos para publicidade, análise e prevenção de fraude, conforme as políticas do Google. Se nunca tocar nessa opção, nenhum anúncio é exibido. O jogo continua totalmente jogável offline.</p>' +
+              '<p>Estatísticas de jogo e preferências (como idioma, modo calmo e posição dos controles) ficam salvas apenas no seu aparelho e nunca saem dele. Desinstalar o jogo apaga esses dados.</p>' +
+              '<p>Desenvolvedor: Govea Games. Contato: thiago.govea@gmail.com</p>';
+        document.getElementById('privacy-modal').classList.add('active');
+    });
+    const privacyOptions = document.getElementById('btn-privacy-options');
+    if (privacyOptions) privacyOptions.addEventListener('click', () => {
+        const bridge = rewardedBridge();
+        if (bridge && bridge.showPrivacyOptions) bridge.showPrivacyOptions();
+    });
+    const privacyClose = document.getElementById('btn-close-privacy');
+    if (privacyClose) privacyClose.addEventListener('click', () => {
+        document.getElementById('privacy-modal').classList.remove('active');
+    });
     
     document.getElementById('btn-collection').addEventListener('click', () => {
         showScreen('collection');
@@ -948,6 +1049,23 @@ function initButtonListeners() {
 
     document.getElementById('btn-defeat-menu').addEventListener('click', () => {
         showScreen('menu');
+    });
+
+    const rewardedWatch = document.getElementById('btn-rewarded-watch');
+    if (rewardedWatch) rewardedWatch.addEventListener('click', () => {
+        const bridge = rewardedBridge();
+        if (!bridge || !rewardedAdReady || rewardedShowing) return;
+        rewardedShowing = true;
+        updateRewardedOfferUI();
+        try { bridge.showRewarded(); }
+        catch (e) { rewardedShowing = false; rewardedAdReady = false; updateRewardedOfferUI(); }
+    });
+    const rewardedDecline = document.getElementById('btn-rewarded-decline');
+    if (rewardedDecline) rewardedDecline.addEventListener('click', () => {
+        if (!rewardedPending) return;
+        rewardedPending = false;
+        updateRewardedOfferUI();
+        endRun(false);
     });
 
     document.getElementById('btn-recycle').addEventListener('click', () => {
@@ -1047,9 +1165,14 @@ function initMobileControls() {
     initBoardGestures();
 }
 
-// Gestos de deslizar o dedo sobre o tabuleiro:
-// arrastar na horizontal move célula a célula, arrastar para baixo
-// desce, flick rápido para baixo = hard drop, toque curto = girar.
+// Gestos de deslizar o dedo sobre o tabuleiro, com TRAVA DE EIXO:
+// no início do arrasto a direção dominante trava o eixo (histerese:
+// ~14px e dominância de 1,7x). Travado na VERTICAL, a coluna fica
+// congelada até soltar — deriva lateral durante o slide para baixo
+// (ou no flick) não muda a coluna. Travado na HORIZONTAL, o arrasto
+// não desce a peça. Diagonal ambígua não move nada até a intenção
+// ficar clara; depois de travado, só destrava soltando o dedo.
+// Toque curto = girar, flick rápido para baixo = hard drop.
 function initBoardGestures() {
     const canvasEl = document.getElementById('board-canvas');
     if (!canvasEl || (canvasEl.dataset && canvasEl.dataset.gesturesReady)) return;
@@ -1066,7 +1189,8 @@ function initBoardGestures() {
             id: e.pointerId, piece: currentPiece,
             startX: e.clientX, startY: e.clientY,
             lastX: e.clientX, lastY: e.clientY,
-            accX: 0, accY: 0, startTime: performance.now(), moved: false
+            accX: 0, accY: 0, startTime: performance.now(), moved: false,
+            axis: null // null = indeciso, 'x' = horizontal, 'y' = vertical
         };
     });
 
@@ -1080,19 +1204,40 @@ function initBoardGestures() {
         gesture.accY += e.clientY - gesture.lastY;
         gesture.lastX = e.clientX;
         gesture.lastY = e.clientY;
-        if (Math.abs(e.clientX - gesture.startX) > 10 || Math.abs(e.clientY - gesture.startY) > 10) gesture.moved = true;
-        while (Math.abs(gesture.accX) >= cell * 0.6) {
-            const dir = gesture.accX > 0 ? 1 : -1;
-            movePiece(dir);
-            gesture.accX -= dir * cell * 0.6;
+        const totalX = e.clientX - gesture.startX;
+        const totalY = e.clientY - gesture.startY;
+        if (Math.abs(totalX) > 10 || Math.abs(totalY) > 10) gesture.moved = true;
+        // Trava de eixo com histerese: só decide com deslocamento
+        // mínimo e direção claramente dominante; enquanto indeciso,
+        // nada se move (diagonal ambígua não causa erro).
+        if (!gesture.axis) {
+            const ax = Math.abs(totalX), ay = Math.abs(totalY);
+            if (Math.max(ax, ay) >= 14 && Math.max(ax, ay) >= Math.min(ax, ay) * 1.7) {
+                gesture.axis = ax > ay ? 'x' : 'y';
+                // Descarta o acumulado do eixo perdedor: a deriva
+                // lateral de um slide vertical nunca vira coluna.
+                if (gesture.axis === 'y') gesture.accX = 0; else gesture.accY = 0;
+            } else {
+                return;
+            }
         }
-        while (gesture.accY >= cell * 0.7) {
-            gesture.accY -= cell * 0.7;
-            const before = currentPiece;
-            movePieceDown();
-            if (currentPiece !== before) { gesture = null; return; }
+        if (gesture.axis === 'x') {
+            gesture.accY = 0; // sem soft drop acidental
+            while (Math.abs(gesture.accX) >= cell * 0.6) {
+                const dir = gesture.accX > 0 ? 1 : -1;
+                movePiece(dir);
+                gesture.accX -= dir * cell * 0.6;
+            }
+        } else {
+            gesture.accX = 0; // coluna congelada até soltar
+            while (gesture.accY >= cell * 0.7) {
+                gesture.accY -= cell * 0.7;
+                const before = currentPiece;
+                movePieceDown();
+                if (currentPiece !== before) { gesture = null; return; }
+            }
+            if (gesture.accY < -cell) gesture.accY = -cell;
         }
-        if (gesture.accY < -cell) gesture.accY = -cell;
     });
 
     const endGesture = (e) => {
@@ -1104,7 +1249,9 @@ function initBoardGestures() {
         const dx = e.clientX - g.startX;
         const dy = e.clientY - g.startY;
         const dist = Math.hypot(dx, dy);
-        if (dy > 55 && dy > Math.abs(dx) * 1.4 && dy / dt > 0.45) {
+        // Flick: se o gesto travou na vertical, a deriva lateral não
+        // importa — hard drop na coluna em que o gesto começou.
+        if (dy > 55 && dy / dt > 0.45 && (g.axis === 'y' || (!g.axis && dy > Math.abs(dx) * 1.4))) {
             hardDrop();
         } else if (!g.moved && dist < 14 && dt < 350) {
             rotatePiece();
@@ -1287,6 +1434,8 @@ function startNewRun() {
     runScore = 0;
     runCoins = 0;
     lastCoinsEarned = 0;
+    rewardedUsedThisRun = 0;
+    rewardedPending = false;
     currentShuffle = 0;
     
     showScreen('shuffleIntro');
@@ -2148,6 +2297,13 @@ function checkShuffleEnd() {
             // Passed Small or Big. Show results screen.
             showScreen('shuffleResult');
         }
+    } else if (canOfferRewarded()) {
+        // Vida extra opt-in: oferta antes de encerrar a run
+        // (estatísticas só contam se ele recusar ou falhar de novo).
+        rewardedPending = true;
+        try { rewardedAdReady = !!rewardedBridge().isReady(); } catch (e) { rewardedAdReady = false; }
+        showScreen('runFailed');
+        updateRewardedOfferUI();
     } else {
         // Failed target score. Run ended.
         endRun(false);
