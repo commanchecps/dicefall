@@ -2707,6 +2707,54 @@ function togglePause() {
     else pauseGame();
 }
 
+// Botão voltar do Android (chamado pelo wrapper via OnBackInvokedCallback /
+// onBackPressed). Retorna 'handled' quando o jogo tratou o voltar e o app
+// NÃO deve fechar; retorna 'exit' só no menu principal, onde fechar é o
+// comportamento esperado. Nunca fecha no meio de uma run/guia/escolha.
+function handleAndroidBack() {
+    // Modais abertos sobre o menu: voltar fecha o modal.
+    for (const id of ['how-to-modal', 'privacy-modal']) {
+        const modal = document.getElementById(id);
+        if (modal && modal.classList.contains('active')) {
+            modal.classList.remove('active');
+            return 'handled';
+        }
+    }
+    // Guia: pausado retoma; senão sai do guia para o menu.
+    if (typeof guideActive !== 'undefined' && guideActive) {
+        if (isPaused) resumeGame();
+        else exitGuidedMode();
+        return 'handled';
+    }
+    // Partida: voltar pausa (tela escondida); com a pausa aberta, retoma.
+    if (activeScreen === 'game') {
+        if (isPaused) resumeGame();
+        else pauseGame();
+        return 'handled';
+    }
+    // Telas de fim/coleção: voltar vai ao menu.
+    if (activeScreen === 'collection' || activeScreen === 'runComplete') {
+        showScreen('menu');
+        return 'handled';
+    }
+    if (activeScreen === 'runFailed') {
+        // Com a oferta de vida extra na tela, voltar não descarta a oferta
+        // nem fecha: fica onde está. Sem oferta, volta ao menu.
+        const offer = document.getElementById('rewarded-offer');
+        if (offer && offer.style.display !== 'none') return 'handled';
+        showScreen('menu');
+        return 'handled';
+    }
+    // Intro/resultado de embaralhamento, escolha de melhoria e lojinha:
+    // voltar não fecha nem perde progresso — fica na tela.
+    if (activeScreen === 'shuffleIntro' || activeScreen === 'shuffleResult' ||
+        activeScreen === 'upgradeSelect' || activeScreen === 'shop') {
+        return 'handled';
+    }
+    // Menu principal: voltar fecha o app (comportamento padrão do Android).
+    return 'exit';
+}
+
 // Limpa o estado de pausa sem retomar (reiniciar run / voltar ao menu).
 function hidePauseOverlay() {
     isPaused = false;

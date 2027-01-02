@@ -411,3 +411,16 @@ carregar"), linha de diagnóstico com motivo e código do SDK
 (2 rede, 3 sem fill...) e status sondável pelo JS. Total de peças
 passa a incluir o +5 da vida extra (ex.: 4/35 após spawn). QA
 qa-hud-ads 11/11 com bridge mockado (oferta→retry→pronto→reward→+5).
+
+## Botão voltar do Android (v1.11)
+
+Reporte de Thiago: voltar fechava o jogo em vez de pausar. Causa: com
+targetSdk 36 o predictive back é obrigatório e o sistema não chama mais
+`onBackPressed()`; sem `OnBackInvokedCallback` registrado, o voltar
+encerrava a activity. Correção: wrapper registra o callback (API 33+,
+`onBackPressed` fica de fallback < 33) e quem decide é
+`handleAndroidBack()` no JS — partida: pausa opaca / pausa aberta:
+retoma; guia: retoma ou sai pro menu; modal aberto: fecha o modal;
+coleção/fim de run: menu; oferta de vida extra na tela e telas de
+escolha/loja/intro/resultado: fica (não perde progresso nem a oferta);
+menu principal: fecha o app. Nunca fecha no meio de uma run.
