@@ -327,3 +327,27 @@ retrato→paisagem→retrato, 360×740, 740×360, stats intactas, partida
 normal, inglês, sem erros JS), prints + GIF em `qa-guia/`. APK v1.8
 (versionCode 9, IDs reais do AdMob, ícone escolhido) gerado para teste
 no Galaxy; nada enviado ao Play Console (v1.7 em revisão).
+
+## Guia em modal + grade alinhada — v1.9
+
+Feedback do aparelho: a barra do guia em fluxo encolhia o tabuleiro
+(412×915: 288×575 normal → 195×391 no guia; 360×740: 201×401 →
+89×178) e os retângulos do HUD estavam desalinhados. Correção: o
+guia virou **modal sobreposto fora do fluxo** — tabuleiro com tamanho
+e posição exatamente iguais aos da partida normal (diferença 0 nos
+quatro viewports testados, e maior que antes: 290×579 em 412×915,
+202×404 em 360×740, 198×396 em 915×412, 172×344 em 740×360).
+Passos de ação usam barra fina com controles-ícone na faixa do pad
+(retrato, pad compacto de 2 fileiras embaixo) ou na coluna lateral
+(paisagem, lado oposto ao elemento destacado), sem cobrir tabuleiro
+nem alvo; passos de leitura expandem na mesma faixa/coluna.
+Grade única na tela de jogo: margem 8px, gap 8px, HUD em 4 colunas
+de alturas iguais, próxima/melhorias/pausar na mesma grade, colunas
+laterais de 152px em paisagem, pad alinhado à largura útil —
+bordas conferidas geometricamente com diferença ≤1px. QA: harness
+14/14; Chromium emulado com toque 42/42 (guia completo, jogada
+errada com dica via flick, giro retrato→paisagem→retrato, 360×740,
+740×360, alinhamento, canvas guia = normal, partida normal, inglês,
+sem erros JS), prints + GIF em `qa-guia-v2/`. APK v1.9
+(versionCode 10, IDs reais do AdMob, ícone escolhido) para teste no
+Galaxy; nada enviado ao Play Console (v1.7 em revisão).

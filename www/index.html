@@ -203,22 +203,6 @@
                     </div>
                 </div>
 
-                <!-- Modo guiado: instrução do passo, sempre fora do tabuleiro -->
-                <div id="guide-bar" style="display: none;">
-                    <div id="guide-head">
-                        <span id="guide-step-label">PASSO 1/16</span>
-                        <span id="guide-stats"></span>
-                    </div>
-                    <p id="guide-instruction"></p>
-                    <div id="guide-formula" style="display: none;"></div>
-                    <div id="guide-choices"></div>
-                    <div id="guide-controls">
-                        <button id="btn-guide-back" class="btn-retro btn-secondary" type="button">◀ VOLTAR</button>
-                        <button id="btn-guide-skip" class="btn-retro btn-secondary" type="button">PULAR ▶</button>
-                        <button id="btn-guide-next" class="btn-retro" type="button">CONTINUAR ▶</button>
-                        <button id="btn-guide-exit" class="btn-retro btn-secondary" type="button">SAIR ✕</button>
-                    </div>
-                </div>
 
                 <!-- Center: Board -->
                 <div class="board-container">
@@ -254,6 +238,24 @@
                     </div>
                 </div>
             </div>
+
+                <!-- Modo guiado: modal sobreposto (fora do fluxo, tabuleiro intacto) -->
+                <div id="guide-bar" class="guide-modal" role="dialog" aria-label="Modo guiado" style="display: none;">
+                    <div id="guide-head">
+                        <span id="guide-step-label">PASSO 1/16</span>
+                        <span id="guide-stats"></span>
+                    </div>
+                    <p id="guide-instruction"></p>
+                    <div id="guide-formula" style="display: none;"></div>
+                    <div id="guide-choices"></div>
+                    <div id="guide-controls">
+                        <button id="btn-guide-back" class="btn-retro btn-secondary" type="button">◀ VOLTAR</button>
+                        <button id="btn-guide-skip" class="btn-retro btn-secondary" type="button">PULAR ▶</button>
+                        <button id="btn-guide-next" class="btn-retro" type="button">CONTINUAR ▶</button>
+                        <button id="btn-guide-exit" class="btn-retro btn-secondary" type="button">SAIR ✕</button>
+                    </div>
+                </div>
+
 
             <!-- Mobile Controls - Floating Draggable Pad -->
             <div id="mobile-pad" class="mobile-pad">

@@ -3207,10 +3207,21 @@ function renderGuideBar() {
     const bar = document.getElementById('guide-bar');
     if (!bar) return;
     bar.style.display = guideActive ? '' : 'none';
+    if (!guideActive) document.body.classList.remove('guide-action');
     document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
     if (!guideActive) return;
     const step = GUIDE_STEPS[guideStep];
     const [title, instruction] = guideTexts(step);
+    // Modal sobreposto: passos de ação usam barra fina (não cobre
+    // tabuleiro/alvo); leitura expande. Em paisagem o modal fica na
+    // coluna oposta ao elemento destacado, sem tocar o tabuleiro.
+    const isAction = ['move', 'rotate', 'drop', 'pause'].includes(step.action);
+    bar.classList.toggle('guide-compact', isAction);
+    bar.classList.toggle('guide-expanded', !isAction);
+    const hlLeft = ['.target-panel', '.score-panel', '.pieces-panel', '.mult-panel'].includes(step.hl);
+    bar.classList.toggle('guide-side-right', hlLeft);
+    bar.classList.toggle('guide-side-left', !hlLeft);
+    document.body.classList.toggle('guide-action', isAction);
     const en = currentLang === 'en';
     document.getElementById('guide-step-label').innerText =
         `${en ? 'STEP' : 'PASSO'} ${guideStep + 1}/${GUIDE_STEPS.length} · ${title}`;
@@ -3253,12 +3264,17 @@ function renderGuideBar() {
         addChoice(en ? 'Menu' : 'Menu', () => exitGuidedMode());
     }
     document.getElementById('btn-guide-back').disabled = guideStep === 0;
-    document.getElementById('btn-guide-back').innerText = en ? '◀ BACK' : '◀ VOLTAR';
+    // Barra fina (ação): controles viram ícones no topo do modal;
+    // expandido (leitura): rótulos completos.
+    document.getElementById('btn-guide-back').innerText = isAction ? '◀' : (en ? '◀ BACK' : '◀ VOLTAR');
+    document.getElementById('btn-guide-back').title = en ? 'Back' : 'Voltar';
     document.getElementById('btn-guide-skip').style.display = step.id === 'finish' ? 'none' : '';
-    document.getElementById('btn-guide-skip').innerText = en ? 'SKIP ▶' : 'PULAR ▶';
+    document.getElementById('btn-guide-skip').innerText = isAction ? '▶' : (en ? 'SKIP ▶' : 'PULAR ▶');
+    document.getElementById('btn-guide-skip').title = en ? 'Skip' : 'Pular';
     document.getElementById('btn-guide-next').style.display = step.action === 'next' ? '' : 'none';
     document.getElementById('btn-guide-next').innerText = en ? 'CONTINUE ▶' : 'CONTINUAR ▶';
-    document.getElementById('btn-guide-exit').innerText = en ? 'EXIT ✕' : 'SAIR ✕';
+    document.getElementById('btn-guide-exit').innerText = isAction ? '✕' : (en ? 'EXIT ✕' : 'SAIR ✕');
+    document.getElementById('btn-guide-exit').title = en ? 'Exit' : 'Sair';
     if (step.hl) {
         const el = document.querySelector(step.hl);
         if (el) el.classList.add('guide-highlight');
@@ -3344,6 +3360,7 @@ function exitGuidedMode() {
     guideActive = false;
     guidePendingClear = false;
     if (document.body && document.body.classList) document.body.classList.remove('guide-active');
+    if (document.body && document.body.classList) document.body.classList.remove('guide-action');
     document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
     const bar = document.getElementById('guide-bar');
     if (bar) bar.style.display = 'none';
