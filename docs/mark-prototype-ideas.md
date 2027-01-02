@@ -302,3 +302,28 @@ gestos/oferta/vida extra/paisagem 7/7 em Chromium emulado com ponte
 mockada, prints em `qa-v1.6/`. Sem emulador Android neste ambiente
 (sem KVM; loopback Java bloqueado no sandbox, o que também impede o
 daemon do Gradle) — validação final é instalar a v1.6 no Galaxy.
+
+## Modo guiado (sugestão dos testers) — v1.8
+
+Dentro de "Como jogar", botão **▶ PARTIDA GUIADA**: partida simulada
+determinística de 16 passos (peças fixas, sem aleatoriedade, peça não
+cai sozinha) usando o motor/tabuleiro/HUD reais. O jogador executa as
+jogadas indicadas: objetivo/meta 85, anatomia da peça (dois dominós),
+mover/deslizar até alvo tracejado pulsante com seta, girar com toque,
+fantasma de pouso + próxima peça, elo (6 6 5 5 4 4 3 3 + 6|6 = linha
+completa), pontuação animada `48 CHIPS × 1.0 MULT = +48`, SEM ELO
+(linha limpa valendo 0; no chefão fica travada), segundo elo batendo
+96/85, contador de peças, pausa opaca, fim do embaralhamento
+(+4 moedas simuladas e escolha de melhoria), lojinha simulada, vida
+extra opcional só mencionada (sem anúncio real) e tela final com
+"Jogar de verdade" / "Repetir o guia". Jogada errada é bloqueada com
+dica gentil; Voltar/Pular/Sair sempre disponíveis; sair no meio volta
+ao menu sem tocar run, estatísticas, moedas, upgrades ou progresso
+salvo. pt-BR/en, preto e branco, sem estrela nova, respeita
+prefers-reduced-motion, responsivo retrato/paisagem com giro no meio
+sem perder o passo. QA: harness 14/14; Chromium emulado com toque
+35/35 (guia completo, jogada errada, voltar/pular/sair/repetir, giro
+retrato→paisagem→retrato, 360×740, 740×360, stats intactas, partida
+normal, inglês, sem erros JS), prints + GIF em `qa-guia/`. APK v1.8
+(versionCode 9, IDs reais do AdMob, ícone escolhido) gerado para teste
+no Galaxy; nada enviado ao Play Console (v1.7 em revisão).

@@ -62,6 +62,7 @@
                 <div id="instructions-content" class="instructions">
                     <!-- Loaded dynamically via JS -->
                 </div>
+                <button id="btn-guided-mode" class="btn-retro">▶ PARTIDA GUIADA</button>
                 <button id="btn-close-modal" class="btn-retro">ENTENDI</button>
             </div>
         </div>
@@ -199,6 +200,23 @@
                             <h3 id="lbl-mult">MULT</h3>
                         </div>
                         <div id="val-mult" class="stat-value">1.0x</div>
+                    </div>
+                </div>
+
+                <!-- Modo guiado: instrução do passo, sempre fora do tabuleiro -->
+                <div id="guide-bar" style="display: none;">
+                    <div id="guide-head">
+                        <span id="guide-step-label">PASSO 1/16</span>
+                        <span id="guide-stats"></span>
+                    </div>
+                    <p id="guide-instruction"></p>
+                    <div id="guide-formula" style="display: none;"></div>
+                    <div id="guide-choices"></div>
+                    <div id="guide-controls">
+                        <button id="btn-guide-back" class="btn-retro btn-secondary" type="button">◀ VOLTAR</button>
+                        <button id="btn-guide-skip" class="btn-retro btn-secondary" type="button">PULAR ▶</button>
+                        <button id="btn-guide-next" class="btn-retro" type="button">CONTINUAR ▶</button>
+                        <button id="btn-guide-exit" class="btn-retro btn-secondary" type="button">SAIR ✕</button>
                     </div>
                 </div>
 

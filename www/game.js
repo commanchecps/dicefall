@@ -208,7 +208,8 @@ const LANG = {
         reroll: 'RE-ROLAR',
         continueGame: 'CONTINUAR',
         sold: 'VENDIDO',
-        notEnoughCoins: 'SEM MOEDAS'
+        notEnoughCoins: 'SEM MOEDAS',
+        guidedMode: '▶ PARTIDA GUIADA'
     },
     'en': {
         startRun: 'START RUN',
@@ -266,7 +267,8 @@ const LANG = {
         reroll: 'REROLL',
         continueGame: 'CONTINUE',
         sold: 'SOLD',
-        notEnoughCoins: 'NO COINS'
+        notEnoughCoins: 'NO COINS',
+        guidedMode: '▶ GUIDED MATCH'
     }
 };
 
@@ -637,6 +639,7 @@ function loadStats() {
 }
 
 function saveStats() {
+    if (typeof guideActive !== 'undefined' && guideActive) return; // guia não grava progresso
     localStorage.setItem('dicefallStats', JSON.stringify(playerStats));
 }
 
@@ -902,6 +905,9 @@ function updateLanguageTexts() {
     
     // How to Play modal
     document.getElementById('modal-how-to-title').innerText = t('howToPlay');
+    const guidedBtn = document.getElementById('btn-guided-mode');
+    if (guidedBtn) guidedBtn.innerText = t('guidedMode');
+    if (typeof guideActive !== 'undefined' && guideActive) renderGuideBar();
     document.getElementById('btn-close-modal').innerText = t('backToMenu');
     updateHowToPlayText();
 
@@ -937,6 +943,7 @@ function updateHowToPlayText() {
             <p><strong>2. Embaralhamentos:</strong> Cada run tem 3 embaralhamentos com metas de pontuação crescentes e peças limitadas.</p>
             <p><strong>3. Pontuação:</strong> Ao completar uma linha horizontal, os dominós com valores iguais adjacentes somam pontos e a linha é eliminada. Pontuação = Chips x Multiplicador.</p>
             <p><strong>4. Melhorias:</strong> Ao final de cada fase, escolha melhorias que modificam as regras do jogo e aumentam seus multiplicadores.</p>
+            <p><strong>Novo por aqui?</strong> Toque em <strong>PARTIDA GUIADA</strong> abaixo: uma partida simulada, passo a passo, com peças fixas, mostrando as jogadas, a pontuação e todos os elementos principais.</p>
         `;
     } else {
         el.innerHTML = `
@@ -944,6 +951,7 @@ function updateHowToPlayText() {
             <p><strong>2. Shuffles:</strong> Each run has 3 shuffles with increasing score targets and limited pieces.</p>
             <p><strong>3. Scoring:</strong> When a line is cleared, adjacent dominoes with matching values score points and flash. Score = Chips x Mult.</p>
             <p><strong>4. Upgrades:</strong> At the end of each shuffle, pick upgrades that change the rules and boost your multipliers.</p>
+            <p><strong>New here?</strong> Tap <strong>GUIDED MATCH</strong> below: a simulated step-by-step match with fixed pieces, showing the moves, the scoring and every main element.</p>
         `;
     }
 }
@@ -970,6 +978,13 @@ function initButtonListeners() {
     document.getElementById('btn-close-modal').addEventListener('click', () => {
         document.getElementById('how-to-modal').classList.remove('active');
     });
+
+    const guidedBtn = document.getElementById('btn-guided-mode');
+    if (guidedBtn) guidedBtn.addEventListener('click', () => {
+        document.getElementById('how-to-modal').classList.remove('active');
+        startGuidedMode();
+    });
+    initGuideControls();
 
     // Política de privacidade dentro do app (exigência da Play Store):
     // texto offline, coerente com o app real — sem coleta, sem internet.
@@ -1082,12 +1097,12 @@ function initButtonListeners() {
 
     document.getElementById('btn-pause-restart').addEventListener('click', () => {
         hidePauseOverlay();
-        startNewRun();
+        if (guideActive) startGuidedMode(); else startNewRun();
     });
 
     document.getElementById('btn-pause-menu').addEventListener('click', () => {
         hidePauseOverlay();
-        showScreen('menu');
+        if (guideActive) exitGuidedMode(); else showScreen('menu');
     });
 
     // Pausa automática ao sair da tela (app em segundo plano/tela apagada):
@@ -1532,7 +1547,8 @@ function updateHUD() {
     document.getElementById('val-target').innerText = SHUFFLES[currentShuffle].target;
     
     const totalPieces = SHUFFLES[currentShuffle].pieces + (runState.bonusPieces || 0);
-    document.getElementById('val-pieces').innerText = `${piecesRemaining} / ${totalPieces}`;
+    document.getElementById('val-pieces').innerText = (typeof guideActive !== 'undefined' && guideActive)
+        ? `${piecesRemaining}` : `${piecesRemaining} / ${totalPieces}`;
     
     const totalMult = (1 + runState.addMult) * runState.multMult;
     document.getElementById('val-mult').innerText = totalMult.toFixed(1) + 'x';
@@ -1696,11 +1712,25 @@ function generatePiece() {
 
 // Spawn falling piece
 function spawnPiece() {
+    if (typeof guideActive !== 'undefined' && guideActive) {
+        // Guia: fila fixa, sem estatísticas e sem fim de embaralhamento.
+        if (guidePendingClear) { guidePendingClear = false; guideAdvance(); return; }
+        if (piecesRemaining > 0) piecesRemaining--;
+        hasHeldThisTurn = false;
+        currentPiece = nextPieces.shift() || guidePiece('O', [5, 3, 5, 3]);
+        nextPieces.push(guidePiece('T', [4, 4, 2, 2]));
+        currentPiece.x = Math.floor((COLS - currentPiece.matrix[0].length) / 2);
+        currentPiece.y = 0;
+        updateNextPieceUI();
+        updateHUD();
+        renderGuideBar();
+        return;
+    }
     if (piecesRemaining <= 0) {
         checkShuffleEnd();
         return;
     }
-    
+
     piecesRemaining--;
     playerStats.totalPiecesPlaced++;
     saveStats();
@@ -1861,6 +1891,7 @@ function movePiece(dir) {
     if (checkCollision(currentPiece, 0, 0)) {
         currentPiece.x -= dir; // Revert
     }
+    if (typeof guideActive !== 'undefined' && guideActive) guideCheckProgress();
 }
 
 // Soft drop logic
@@ -1868,6 +1899,11 @@ function movePieceDown() {
     currentPiece.y += 1;
     if (checkCollision(currentPiece, 0, 0)) {
         currentPiece.y -= 1; // Revert
+        if (typeof guideActive !== 'undefined' && guideActive && !guideCanLock()) {
+            guideHint();
+            return false; // bloqueio gentil: não pousa fora do passo
+        }
+        if (typeof guideActive !== 'undefined' && guideActive) guidePendingClear = true;
         mergePiece();
         checkCompletedLines();
         return false;
@@ -1877,6 +1913,10 @@ function movePieceDown() {
 
 // Hard drop (drop instantly to bottom)
 function hardDrop() {
+    if (typeof guideActive !== 'undefined' && guideActive && !guideCanLock()) {
+        guideHint();
+        return;
+    }
     while (movePieceDown()) {
         // Drop until collision
     }
@@ -1896,6 +1936,7 @@ function rotatePiece() {
     }
     
     applyRotatedMatrix(rotated);
+    if (typeof guideActive !== 'undefined' && guideActive) { guideRotated = true; guideCheckProgress(); }
 }
 
 // Rotate Piece Matrix (90 deg counter-clockwise / Reverse Rotation)
@@ -2076,7 +2117,7 @@ function findAdjacentMatches() {
     }
     
     // Save unique pairs for stats
-    if (runState.diagonalMatch) {
+    if (runState.diagonalMatch && !(typeof guideActive !== 'undefined' && guideActive)) {
         playerStats.totalDiagonals += matchedKeys.size;
     }
 }
@@ -2150,7 +2191,7 @@ function clearRows() {
             }
         }
     }
-    playerStats.total6Pairs += sixSixPairs;
+    if (!(typeof guideActive !== 'undefined' && guideActive)) playerStats.total6Pairs += sixSixPairs;
 
     // Apply Upgrades Chips / Mult modifiers
     let jackpotBonus = (runState.jackpot6 && sixSixPairs > 0) ? (sixSixPairs * 10) : 0;
@@ -2209,13 +2250,15 @@ function clearRows() {
             text: `${chips} × ${totalMult.toFixed(1)} = +${points}`,
             life: 60,
             maxLife: 60,
-            color: '#ccaa22' // golden scoring text
+            color: '#ffffff' // texto de pontuação em branco (preto e branco)
         });
     }
 
-    playerStats.totalLinesCleared += rowsToClear.length;
-    if (rowsToClear.length > playerStats.maxComboInLine) {
-        playerStats.maxComboInLine = rowsToClear.length;
+    if (!(typeof guideActive !== 'undefined' && guideActive)) {
+        playerStats.totalLinesCleared += rowsToClear.length;
+        if (rowsToClear.length > playerStats.maxComboInLine) {
+            playerStats.maxComboInLine = rowsToClear.length;
+        }
     }
     saveStats();
     
@@ -2276,6 +2319,7 @@ function afterClear() {
 
 // Check if shuffle ends (either win or lose)
 function checkShuffleEnd() {
+    if (typeof guideActive !== 'undefined' && guideActive) return;
     isGameOver = true;
     const s = SHUFFLES[currentShuffle];
     
@@ -2355,6 +2399,7 @@ function renderShop() {
 }
 
 function endRun(victory) {
+    if (typeof guideActive !== 'undefined' && guideActive) return;
     isGameOver = true;
     playerStats.runsPlayed++;
     
@@ -2532,8 +2577,8 @@ function update(time = 0) {
             afterClear();
         }
     } else {
-        // Normal game drop physics (modo calmo: sem queda automática)
-        if (!calmMode) {
+        // Normal game drop physics (modo calmo/guia: sem queda automática)
+        if (!calmMode && !(typeof guideActive !== 'undefined' && guideActive)) {
             dropCounter += deltaTime;
             if (dropCounter > dropInterval) {
                 movePieceDown();
@@ -2562,6 +2607,9 @@ function pauseGame() {
 function resumeGame() {
     if (!isPaused) return;
     isPaused = false;
+    if (typeof guideActive !== 'undefined' && guideActive && GUIDE_STEPS[guideStep].action === 'pause') {
+        setTimeout(() => { if (guideActive) guideAdvance(); }, 350);
+    }
     const overlay = document.getElementById('pause-overlay');
     if (overlay) overlay.classList.remove('active');
     // Retoma do mesmo estado, sem salto de tempo da queda automática.
@@ -2627,6 +2675,9 @@ function draw() {
     // Fantasma de pouso + aviso de linha sem elo
     if (currentPiece && !isClearingAnimation) {
         drawLandingGhost();
+    }
+    if (typeof guideActive !== 'undefined' && guideActive && !isClearingAnimation) {
+        drawGuideTarget();
     }
 
     // Draw falling piece
@@ -3007,4 +3058,307 @@ function drawParticles() {
         }
         ctx.restore();
     }
+}
+
+// ==========================================
+// MODO GUIADO (sugestão dos testers)
+// Partida simulada determinística dentro do "Como jogar": peças
+// fixas, passo a passo interativo com destaque animado, bloqueio
+// gentil de jogada fora do passo e nenhum efeito em run real,
+// estatísticas, moedas, upgrades ou progresso salvo.
+// ==========================================
+let guideActive = false;
+let guideStep = 0;
+let guidePendingClear = false;
+let guideRotated = false;
+let guideAdvancing = false;
+let guideHintText = '';
+let guideDomCounter = 0;
+
+const GUIDE_STEPS = [
+    { id: 'objective', setup: 'emptyO', action: 'next', hl: '.target-panel', score: 0, pieces: 6,
+      pt: ['Objetivo', 'Cada embaralhamento tem uma META de pontos e um número limitado de peças. Aqui a meta é 85 pontos com 6 peças de treino. Bata a meta antes de as peças acabarem!'],
+      en: ['Goal', 'Each shuffle has a score TARGET and a limited number of pieces. Here the target is 85 points with 6 training pieces. Reach it before you run out of pieces!'] },
+    { id: 'anatomy', setup: 'emptyO', action: 'next', hl: '#board-canvas', score: 0, pieces: 6,
+      pt: ['A peça', 'É uma peça de Tetris feita de dois dominós: cada bloco tem um número de 1 a 6. Repare nos contornos: eles mostram quais blocos formam cada dominó (5|3 em cima, 5|3 embaixo).'],
+      en: ['The piece', 'It is a Tetris piece made of two dominoes: each block has a number from 1 to 6. The outlines show which blocks form each domino (5|3 on top, 5|3 below).'] },
+    { id: 'move', setup: 'emptyO', action: 'move', hl: '#board-canvas', score: 0, pieces: 6, targetX: 7, target: { x: 7, y: 18, w: 2, h: 2 },
+      pt: ['Mover', 'Deslize o dedo para a DIREITA sobre o tabuleiro (ou use ◀ ▶ do pad) até a peça ficar sobre o alvo tracejado. No guia a peça não cai sozinha: posicione sem pressa.'],
+      en: ['Move', 'Slide your finger RIGHT on the board (or use the pad ◀ ▶) until the piece is over the dashed target. In the guide the piece never falls on its own: take your time.'] },
+    { id: 'rotate', setup: 'rotate', action: 'rotate', hl: '#board-canvas', score: 0, pieces: 6, target: { x: 3, y: 2, w: 3, h: 3 },
+      pt: ['Girar', 'Toque curto no tabuleiro gira a peça (ou ↷ do pad). Gire esta peça T uma vez e veja os números acompanharem o giro.'],
+      en: ['Rotate', 'A short tap on the board rotates the piece (or the pad ↷). Rotate this T piece once and watch the numbers turn with it.'] },
+    { id: 'ghostNext', setup: 'emptyO', action: 'next', hl: '.next-panel', score: 0, pieces: 6,
+      pt: ['Fantasma e próxima', 'O contorno tracejado no fundo é o FANTASMA: onde a peça vai pousar se você soltar agora. No painel PRÓXIMA você vê a peça que vem depois — planeje as duas juntas.'],
+      en: ['Ghost and next', 'The dashed outline at the bottom is the GHOST: where the piece will land if you drop it now. The NEXT panel shows the upcoming piece — plan both together.'] },
+    { id: 'dropLink', setup: 'link', action: 'drop', hl: '#board-canvas', score: 0, pieces: 5, targetX: 8, target: { x: 8, y: 18, w: 2, h: 2 },
+      pt: ['Elo!', 'A linha de baixo está quase completa: 6 6 5 5 4 4 3 3. Mova a peça 6|6 até o alvo e solte (flick para baixo ou DROP). Números iguais lado a lado formam ELOS — é isso que pontua.'],
+      en: ['Link!', 'The bottom line is almost complete: 6 6 5 5 4 4 3 3. Move the 6|6 piece to the target and drop it (flick down or DROP). Equal numbers side by side form LINKS — that is what scores.'] },
+    { id: 'scoring', setup: 'scoring', action: 'next', hl: '.score-panel', score: 48, pieces: 4, formula: '48 CHIPS × 1.0 MULT = +48',
+      pt: ['Pontuação', 'Os blocos dos elos somaram 6+6+5+5+4+4+3+3+6+6 = 48 CHIPS. Pontos = Chips × Mult (aqui 48 × 1.0 = +48) e a linha limpou. Upgrades aumentam Chips e Mult nas próximas rodadas.'],
+      en: ['Scoring', 'The linked blocks added up to 6+6+5+5+4+4+3+3+6+6 = 48 CHIPS. Points = Chips × Mult (here 48 × 1.0 = +48) and the line cleared. Upgrades raise Chips and Mult in later rounds.'] },
+    { id: 'noLink', setup: 'nolink', action: 'drop', hl: '#board-canvas', score: 48, pieces: 4, targetX: 8, target: { x: 8, y: 18, w: 2, h: 2 },
+      pt: ['SEM ELO!', 'Agora a linha é 1 2 3 4 5 6 1 2 e a peça é 3|4: nenhum número igual encosta. Mova até o alvo, repare no aviso SEM ELO e na hachura, e solte mesmo assim para ver o que acontece.'],
+      en: ['NO LINK!', 'Now the line is 1 2 3 4 5 6 1 2 and the piece is 3|4: no equal numbers touch. Move to the target, notice the NO LINK warning and hatching, and drop it anyway to see what happens.'] },
+    { id: 'noLinkResult', setup: 'scoring', action: 'next', hl: '.score-panel', score: 48, pieces: 3,
+      pt: ['Zero pontos', 'A linha limpou valendo 0: sem elo, sem pontos — e a peça foi gasta. No embaralhamento final (chefão) é pior: a linha sem elo fica TRAVADA no tabuleiro. Sempre confira o fantasma antes de soltar!'],
+      en: ['Zero points', 'The line cleared for 0: no link, no points — and the piece was spent. In the final shuffle (boss) it is worse: a line without a link stays LOCKED on the board. Always check the ghost before dropping!'] },
+    { id: 'dropLink2', setup: 'link', action: 'drop', hl: '#board-canvas', score: 48, pieces: 3, targetX: 8, target: { x: 8, y: 18, w: 2, h: 2 },
+      pt: ['Bater a meta', 'Outra linha pronta para elo. Mova a peça 6|6 ao alvo e solte: +48 pontos e a meta de 85 é batida.'],
+      en: ['Beat the target', 'Another line ready to link. Move the 6|6 piece to the target and drop it: +48 points and the 85 target is beaten.'] },
+    { id: 'piecesMeta', setup: 'emptyO', action: 'next', hl: '.pieces-panel', score: 96, pieces: 2,
+      pt: ['Meta batida!', '96 de 85 pontos. Repare no contador de PEÇAS: ele diminui a cada peça nova que entra. Se as peças acabarem antes da meta, a run termina — por isso cada jogada conta.'],
+      en: ['Target beaten!', '96 of 85 points. Watch the PIECES counter: it drops with every new piece. If pieces run out before the target, the run ends — every move counts.'] },
+    { id: 'pause', setup: 'emptyO', action: 'pause', hl: '#btn-pause', score: 96, pieces: 2,
+      pt: ['Pausa', 'Toque em ❚❚ PAUSAR. A tela fica totalmente escondida, para ninguém pausar e estudar o tabuleiro. Depois toque em CONTINUAR para voltar ao guia.'],
+      en: ['Pause', 'Tap ❚❚ PAUSE. The screen is fully hidden, so nobody can pause and study the board. Then tap RESUME to return to the guide.'] },
+    { id: 'upgrade', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2, formula: '+4 MOEDAS',
+      pt: ['Fim do embaralhamento', 'Meta batida rende moedas: 4 de base + 1 a cada 20 pontos acima da meta (aqui +4). E você escolhe 1 melhoria grátis. Escolha uma (simulação, não afeta sua run):'],
+      en: ['End of shuffle', 'Beating the target earns coins: 4 base + 1 per 20 points above target (+4 here). And you pick 1 free upgrade. Choose one (simulation, your run is untouched):'] },
+    { id: 'shop', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2, formula: 'SALDO: 4 MOEDAS',
+      pt: ['Lojinha', 'Depois da melhoria grátis vem a lojinha: compre melhorias extras com moedas, re-role as ofertas por 1 moeda ou continue guardando. Experimente:'],
+      en: ['Shop', 'After the free upgrade comes the shop: buy extra upgrades with coins, reroll offers for 1 coin, or continue saving. Try it:'] },
+    { id: 'extraLife', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2,
+      pt: ['Vida extra (opcional)', 'Se um dia faltar pouco para a meta, o jogo oferece continuar com +5 peças assistindo a um anúncio — só se você quiser, uma vez por run, sem banner nem interrupção. Aqui é só simulação, nenhum anúncio real.'],
+      en: ['Extra life (optional)', 'If you ever fall just short of the target, the game offers +5 pieces for watching an ad — only if you want, once per run, no banners or interruptions. This is only a simulation, no real ad.'] },
+    { id: 'finish', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2,
+      pt: ['Você já sabe jogar!', 'Meta, peças de dominó, mover, girar, fantasma, elo, SEM ELO, Chips × Mult, peças restantes, pausa, moedas, melhorias, lojinha e vida extra. Boa run!'],
+      en: ['You know how to play!', 'Target, domino pieces, moving, rotating, ghost, links, NO LINK, Chips × Mult, remaining pieces, pause, coins, upgrades, shop and extra life. Good run!'] }
+];
+
+function guidePiece(type, values) {
+    const shape = SHAPES[type];
+    const domA = 'guideA' + (++guideDomCounter);
+    const domB = 'guideB' + (++guideDomCounter);
+    let n = 0;
+    const matrix = shape.map(row => row.map(cell => {
+        if (!cell) return null;
+        const i = n++;
+        return { val: values[i], wild: false, dom: i < 2 ? domA : domB, color: i < 2 ? '#ffffff' : '#e0e0e0', match: false, flash: false };
+    }));
+    return { matrix, x: 0, y: 0, type };
+}
+
+function guidePresetRow(values) {
+    resetBoard();
+    values.forEach((v, c) => {
+        board[ROWS - 1][c] = { val: v, wild: false, dom: 'guideRow' + Math.floor(c / 2) + '_' + guideDomCounter, color: '#ffffff', match: false, flash: false };
+    });
+    guideDomCounter++;
+}
+
+function guideSetupStep(index) {
+    guideStep = Math.max(0, Math.min(index, GUIDE_STEPS.length - 1));
+    const step = GUIDE_STEPS[guideStep];
+    guideRotated = false;
+    guidePendingClear = false;
+    guideAdvancing = false;
+    guideHintText = '';
+    currentShuffle = 0;
+    resetRunState();
+    runCoins = 0;
+    shuffleScore = step.score;
+    piecesRemaining = step.pieces;
+    isGameOver = false;
+    isPaused = false;
+    hidePauseOverlay();
+    isClearingAnimation = false;
+    matchingCells = [];
+    matchingPairs = [];
+    rowsToClear = [];
+    particles = [];
+    cascadeChain = 0;
+    dropCounter = 0;
+    heldPiece = null;
+    hasHeldThisTurn = false;
+    rewardedPending = false;
+
+    if (step.setup === 'link') {
+        guidePresetRow([6, 6, 5, 5, 4, 4, 3, 3]);
+        currentPiece = guidePiece('O', [6, 6, 6, 6]);
+        nextPieces = [guidePiece('T', [4, 4, 2, 2]), guidePiece('O', [5, 3, 5, 3]), guidePiece('I', [2, 2, 6, 6])];
+    } else if (step.setup === 'nolink') {
+        guidePresetRow([1, 2, 3, 4, 5, 6, 1, 2]);
+        currentPiece = guidePiece('O', [3, 4, 3, 4]);
+        nextPieces = [guidePiece('O', [6, 6, 6, 6]), guidePiece('T', [4, 4, 2, 2]), guidePiece('I', [2, 2, 6, 6])];
+    } else if (step.setup === 'rotate' || step.setup === 'scoring') {
+        resetBoard();
+        currentPiece = guidePiece('T', [4, 4, 2, 2]);
+        nextPieces = [guidePiece('O', [5, 3, 5, 3]), guidePiece('I', [2, 2, 6, 6]), guidePiece('O', [6, 6, 6, 6])];
+    } else {
+        resetBoard();
+        currentPiece = guidePiece('O', [5, 3, 5, 3]);
+        nextPieces = [guidePiece('T', [4, 4, 2, 2]), guidePiece('I', [2, 2, 6, 6]), guidePiece('O', [6, 6, 6, 6])];
+    }
+    currentPiece.x = Math.floor((COLS - currentPiece.matrix[0].length) / 2);
+    currentPiece.y = 2;
+    updateNextPieceUI();
+    updateHoldUI();
+    updateRecycleButton();
+    updateHUD();
+    renderGuideBar();
+}
+
+function guideTexts(step) {
+    return currentLang === 'en' ? step.en : step.pt;
+}
+
+function renderGuideBar() {
+    const bar = document.getElementById('guide-bar');
+    if (!bar) return;
+    bar.style.display = guideActive ? '' : 'none';
+    document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
+    if (!guideActive) return;
+    const step = GUIDE_STEPS[guideStep];
+    const [title, instruction] = guideTexts(step);
+    const en = currentLang === 'en';
+    document.getElementById('guide-step-label').innerText =
+        `${en ? 'STEP' : 'PASSO'} ${guideStep + 1}/${GUIDE_STEPS.length} · ${title}`;
+    document.getElementById('guide-stats').innerText =
+        `${en ? 'TARGET' : 'META'} 85 · ${en ? 'SCORE' : 'PONTOS'} ${shuffleScore} · ${en ? 'PIECES' : 'PEÇAS'} ${piecesRemaining}`;
+    const instrEl = document.getElementById('guide-instruction');
+    instrEl.innerText = guideHintText ? `${guideHintText} ${instruction}` : instruction;
+    const formulaEl = document.getElementById('guide-formula');
+    if (step.formula) {
+        formulaEl.style.display = '';
+        formulaEl.innerText = step.formula;
+        formulaEl.classList.remove('guide-formula-anim');
+        void formulaEl.offsetWidth; // reinicia a animação
+        formulaEl.classList.add('guide-formula-anim');
+    } else {
+        formulaEl.style.display = 'none';
+    }
+    // Escolhas simuladas (melhoria / lojinha / vida extra / fim)
+    const choicesEl = document.getElementById('guide-choices');
+    choicesEl.innerHTML = '';
+    const addChoice = (label, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn-retro guide-choice';
+        b.innerText = label;
+        b.addEventListener('click', fn);
+        choicesEl.appendChild(b);
+    };
+    if (step.id === 'upgrade') {
+        addChoice(en ? 'Doubler: +1 Mult' : 'Dobrador: +1 Mult', () => guideAdvance());
+        addChoice(en ? 'Extra Hand: +2 pieces' : 'Mão Extra: +2 peças', () => guideAdvance());
+    } else if (step.id === 'shop') {
+        addChoice(en ? 'Buy upgrade (3 coins)' : 'Comprar melhoria (3 moedas)', () => guideAdvance());
+        addChoice(en ? 'Continue saving' : 'Continuar guardando', () => guideAdvance());
+    } else if (step.id === 'extraLife') {
+        addChoice(en ? 'Got it' : 'Entendi', () => guideAdvance());
+    } else if (step.id === 'finish') {
+        addChoice(en ? '▶ Play for real' : '▶ Jogar de verdade', () => { exitGuidedMode(); startNewRun(); });
+        addChoice(en ? '↺ Repeat guide' : '↺ Repetir o guia', () => startGuidedMode());
+        addChoice(en ? 'Menu' : 'Menu', () => exitGuidedMode());
+    }
+    document.getElementById('btn-guide-back').disabled = guideStep === 0;
+    document.getElementById('btn-guide-back').innerText = en ? '◀ BACK' : '◀ VOLTAR';
+    document.getElementById('btn-guide-skip').style.display = step.id === 'finish' ? 'none' : '';
+    document.getElementById('btn-guide-skip').innerText = en ? 'SKIP ▶' : 'PULAR ▶';
+    document.getElementById('btn-guide-next').style.display = step.action === 'next' ? '' : 'none';
+    document.getElementById('btn-guide-next').innerText = en ? 'CONTINUE ▶' : 'CONTINUAR ▶';
+    document.getElementById('btn-guide-exit').innerText = en ? 'EXIT ✕' : 'SAIR ✕';
+    if (step.hl) {
+        const el = document.querySelector(step.hl);
+        if (el) el.classList.add('guide-highlight');
+    }
+}
+
+function guideAdvance() {
+    if (!guideActive) return;
+    if (guideStep < GUIDE_STEPS.length - 1) guideSetupStep(guideStep + 1);
+}
+
+function guideCanLock() {
+    const step = GUIDE_STEPS[guideStep];
+    return step.action === 'drop' && currentPiece && currentPiece.x === step.targetX;
+}
+
+function guideHint() {
+    const step = GUIDE_STEPS[guideStep];
+    const en = currentLang === 'en';
+    guideHintText = step.action === 'drop'
+        ? (en ? 'Almost! Move the piece over the dashed target first.' : 'Quase! Primeiro mova a peça até o alvo tracejado.')
+        : (en ? 'Not yet — follow this step first.' : 'Ainda não — siga este passo primeiro.');
+    renderGuideBar();
+    const bar = document.getElementById('guide-bar');
+    if (bar) {
+        bar.classList.remove('guide-shake');
+        void bar.offsetWidth;
+        bar.classList.add('guide-shake');
+    }
+}
+
+function guideCheckProgress() {
+    if (!guideActive || guideAdvancing) return;
+    const step = GUIDE_STEPS[guideStep];
+    const done = (step.action === 'move' && currentPiece && currentPiece.x === step.targetX) ||
+                 (step.action === 'rotate' && guideRotated);
+    if (!done) return;
+    guideAdvancing = true;
+    const atStep = guideStep;
+    setTimeout(() => {
+        if (guideActive && guideStep === atStep) guideAdvance();
+    }, 450);
+}
+
+function drawGuideTarget() {
+    const step = GUIDE_STEPS[guideStep];
+    if (!step || !step.target) return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pulse = reduced ? 0.9 : 0.55 + 0.45 * Math.sin(performance.now() / 220);
+    const t = step.target;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${pulse})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.strokeRect(t.x * BLOCK_SIZE + 2, t.y * BLOCK_SIZE + 2, t.w * BLOCK_SIZE - 4, t.h * BLOCK_SIZE - 4);
+    ctx.setLineDash([]);
+    // Seta animada apontando para o alvo
+    const bounce = reduced ? 0 : Math.sin(performance.now() / 220) * 5;
+    const cx = (t.x + t.w / 2) * BLOCK_SIZE;
+    const ay = Math.max(14, t.y * BLOCK_SIZE - 16 + bounce);
+    ctx.fillStyle = `rgba(255, 255, 255, ${pulse})`;
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, ay - 12);
+    ctx.lineTo(cx + 9, ay - 12);
+    ctx.lineTo(cx, ay + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+function startGuidedMode() {
+    guideActive = true;
+    if (document.body && document.body.classList) document.body.classList.add('guide-active');
+    activeScreen = 'game';
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    document.getElementById('game-screen').classList.add('active');
+    guideSetupStep(0);
+    lastTime = performance.now();
+    requestAnimationFrame(update);
+}
+
+function exitGuidedMode() {
+    guideActive = false;
+    guidePendingClear = false;
+    if (document.body && document.body.classList) document.body.classList.remove('guide-active');
+    document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
+    const bar = document.getElementById('guide-bar');
+    if (bar) bar.style.display = 'none';
+    hidePauseOverlay();
+    resetBoard();
+    showScreen('menu');
+}
+
+function initGuideControls() {
+    const back = document.getElementById('btn-guide-back');
+    const skip = document.getElementById('btn-guide-skip');
+    const next = document.getElementById('btn-guide-next');
+    const exit = document.getElementById('btn-guide-exit');
+    if (back) back.addEventListener('click', () => { if (guideActive && guideStep > 0) guideSetupStep(guideStep - 1); });
+    if (skip) skip.addEventListener('click', () => { if (guideActive) guideAdvance(); });
+    if (next) next.addEventListener('click', () => { if (guideActive) guideAdvance(); });
+    if (exit) exit.addEventListener('click', () => { if (guideActive) exitGuidedMode(); });
 }
