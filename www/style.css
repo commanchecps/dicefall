@@ -2527,3 +2527,329 @@ body.guide-active #guide-bar.guide-compact #guide-controls .btn-retro {
     body.guide-action .pad-row { display: contents !important; }
     body.guide-action #pad-down { grid-column: span 2 !important; }
 }
+
+/* ===== v2.0: foco amarelo cintilante + modal fora da linha + pad normal =====
+   Feedback do aparelho: foco branco não se distinguia; modal
+   atrapalhava ver a linha; pad do guia deformado (◀/▶ em
+   fileiras diferentes). Agora:
+   - Única cor além de preto/branco: amarelo #FFD40F (tom amostrado
+     da pele do avatar do Mark), só para foco/alertas, cintilando
+     de 0 a 100% de visibilidade em ciclo suave de 1,2s.
+   - Passos de ação sobre o tabuleiro: instrução no TOPO sobre o
+     HUD; tabuleiro, linha, alvo e peça 100% visíveis; pad normal
+     idêntico ao da partida (◀ DROP ▶ na mesma fileira).
+   - Leitura/pausa: modal embaixo sobre a faixa do pad. */
+:root { --alert: #FFD40F; --alert-rgb: 255, 212, 15; }
+@keyframes guide-alert-pulse {
+    /* Piso de visibilidade: o foco nunca some por completo no vale
+       da cintilação (feedback do passo 3 no aparelho); o brilho é
+       que varia até 100%. */
+    0%, 100% { outline-color: rgba(var(--alert-rgb), 0.55); box-shadow: 0 0 6px 1px rgba(var(--alert-rgb), 0.35); }
+    50% { outline-color: rgba(var(--alert-rgb), 1); box-shadow: 0 0 16px 4px rgba(var(--alert-rgb), 0.9); }
+}
+.guide-highlight, .guide-cta {
+    outline: 3px solid var(--alert) !important;
+    outline-offset: 2px;
+    animation: guide-alert-pulse 1.2s ease-in-out infinite !important;
+    position: relative;
+    z-index: 5;
+}
+body.guide-active #guide-bar { border-color: var(--alert); }
+body.guide-active #guide-step-label { color: var(--alert); font-weight: 700; }
+body.guide-active #guide-bar #guide-formula {
+    border-color: var(--alert); color: var(--alert); font-weight: 700;
+    outline: 2px solid var(--alert); outline-offset: 1px;
+    animation: guide-alert-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .guide-highlight, .guide-cta, body.guide-active #guide-bar #guide-formula {
+        animation: none !important; outline-color: var(--alert) !important;
+    }
+}
+@media (max-width: 1024px) and (orientation: portrait) {
+    /* Ação: instrução fina no topo sobre o HUD (nunca sobre o
+       tabuleiro/linha/alvo); pad NORMAL completo embaixo. */
+    body.guide-active #guide-bar.guide-top {
+        top: var(--edge); bottom: auto; max-height: 132px;
+    }
+    body.guide-action .mobile-pad {
+        display: block !important; flex-wrap: nowrap !important;
+        gap: 0 !important; padding: 8px !important; visibility: visible !important;
+    }
+    body.guide-action .pad-row { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 6px !important; margin: 0 0 6px 0 !important; }
+    body.guide-action .pad-row:last-of-type { margin-bottom: 0 !important; }
+    body.guide-action .pad-btn { flex: none !important; width: 100% !important; height: 40px !important; grid-column: auto !important; }
+    body.guide-action #pad-down { grid-column: 2 !important; }
+    body.guide-action #pad-up, body.guide-action .pad-handle { display: block !important; }
+    body.guide-action .pad-handle { display: flex !important; }
+    /* Pausa (compacto embaixo): pad some, PAUSAR visível no topo */
+    body.guide-active:not(.guide-top-step) .mobile-pad { visibility: hidden !important; }
+    body.guide-active #guide-bar.guide-compact:not(.guide-top) { bottom: var(--edge); max-height: 188px; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+    /* Ação: modal na coluna esquerda; pad normal à direita.
+       Leitura com foco à esquerda: modal à direita, mas com teto
+       acima do pad para nunca cobri-lo. */
+    body.guide-active #guide-bar.guide-top { left: var(--edge); right: auto; bottom: var(--edge); top: auto; }
+    body.guide-active #guide-bar.guide-expanded.guide-side-right { max-height: calc(100dvh - 176px); }
+    body.guide-active .mobile-pad { visibility: visible !important; }
+}
+@media (max-width: 1024px) and (orientation: portrait) {
+    body.guide-action #pad-right, body.guide-action #pad-down { grid-column: auto !important; }
+    body.guide-action #pad-down { grid-column: 2 !important; }
+}
+
+@media (max-width: 1024px) and (orientation: portrait) {
+    body.guide-active #guide-bar #guide-head { flex-wrap: wrap; white-space: normal; row-gap: 2px; }
+}
+
+/* ===== v1.10 redesenho: zonas reservadas, nada sobre o tabuleiro =====
+   Print real do Galaxy (945×2048, passo 10): o canvas dimensionava
+   pela largura e transbordava para TRÁS do pad — linha de baixo e
+   alvo escondidos atrás de DROP/▶/▼; o modal flutuante cobria o HUD.
+   Novo desenho (game design, não remendo): tudo em fluxo, zonas
+   reservadas que nunca se intersectam.
+   Retrato: [instrução] [HUD] [próxima/pausa] [tabuleiro] [pad].
+   Paisagem: [instrução | HUD | tabuleiro | próxima+pad].
+   O tabuleiro escala pela zona dele (container queries, 10×20),
+   nunca atrás de pad/modal/HUD — no guia e na partida normal. */
+.board-container { container-type: size; }
+#board-canvas {
+    width: min(100cqw, 50cqh) !important;
+    height: min(200cqw, 100cqh) !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    aspect-ratio: 1 / 2 !important;
+    box-sizing: border-box !important;
+}
+/* Guia deixa de ser modal flutuante: vira faixa de instrução em fluxo */
+body.guide-active #guide-bar.guide-modal {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column;
+    gap: 5px;
+    width: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none;
+    z-index: auto;
+}
+body.guide-active #guide-bar.guide-compact #guide-instruction { padding-right: 0; }
+body.guide-active #guide-bar.guide-compact #guide-head { padding-right: 0; padding-top: 0; }
+body.guide-active #guide-bar.guide-compact #guide-controls {
+    position: static;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 6px;
+}
+body.guide-active #guide-bar.guide-compact #guide-controls .btn-retro {
+    width: auto; height: 28px; min-height: 28px; padding: 2px 0;
+}
+
+@media (max-width: 1024px) and (orientation: portrait) {
+    :root { --pad-zone: 168px; }
+    #game-screen.active {
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100dvh !important;
+        width: 100dvw !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+    }
+    body.guide-active #guide-bar.guide-modal {
+        order: 0;
+        flex: 0 0 auto;
+        margin: var(--edge) var(--edge) 0 var(--edge);
+        padding: 8px 10px;
+    }
+    .game-layout {
+        order: 1;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: var(--edge) var(--edge) calc(var(--pad-zone) + var(--edge)) var(--edge) !important;
+        gap: 6px !important;
+    }
+    body.pad-collapsed .game-layout { padding-bottom: 54px !important; }
+    .stats-sidebar { grid-template-rows: 48px !important; }
+    .info-sidebar { height: 52px !important; flex: 0 0 52px !important; }
+    .next-piece-display canvas, .hold-piece-display canvas { width: 30px !important; height: 30px !important; }
+    .board-container {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+    /* Pad em faixa própria: altura fixa = zona reservada no layout */
+    .mobile-pad {
+        left: var(--edge) !important;
+        right: var(--edge) !important;
+        width: auto !important;
+        max-width: none !important;
+        height: var(--pad-zone) !important;
+        max-height: var(--pad-zone) !important;
+        bottom: 0 !important;
+        transform: none !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 8px !important;
+        box-sizing: border-box !important;
+    }
+    .mobile-pad .pad-row {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 6px !important;
+        flex: 1 1 0 !important;
+        margin: 0 0 6px 0 !important;
+    }
+    .mobile-pad .pad-btn { width: 100% !important; height: 100% !important; min-height: 0 !important; }
+    .mobile-pad #pad-down { grid-column: 2 !important; }
+    .mobile-pad .pad-handle {
+        flex: 0 0 18px !important;
+        margin: 0 !important;
+        padding: 2px 0 0 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+    body.guide-active .mobile-pad { visibility: visible !important; }
+    body.pad-collapsed .mobile-pad { display: none !important; }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+    #game-screen.active {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        height: 100dvh !important;
+        width: 100dvw !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+    }
+    body.guide-active #game-screen.active { grid-template-columns: 204px 1fr !important; }
+    body.guide-active #guide-bar.guide-modal {
+        grid-column: 1;
+        grid-row: 1;
+        margin: var(--edge) 0 var(--edge) var(--edge);
+        padding: 8px;
+        overflow-y: auto !important;
+        min-height: 0;
+    }
+    .game-layout {
+        grid-column: 1;
+        grid-row: 1;
+        min-width: 0 !important;
+        min-height: 0 !important;
+    }
+    body.guide-active .game-layout {
+        grid-column: 2;
+        grid-template-columns: 124px 1fr 140px !important;
+    }
+    .board-container { min-width: 0 !important; overflow: hidden !important; }
+    .info-sidebar { padding-bottom: 142px !important; }
+    body.pad-collapsed .info-sidebar { padding-bottom: 52px !important; }
+    .mobile-pad {
+        width: 140px !important;
+        max-width: 140px !important;
+        height: 134px !important;
+        max-height: 134px !important;
+        right: var(--edge) !important;
+        bottom: var(--edge) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 7px !important;
+        box-sizing: border-box !important;
+    }
+    .mobile-pad .pad-row {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 5px !important;
+        flex: 1 1 0 !important;
+        margin: 0 0 5px 0 !important;
+    }
+    .mobile-pad .pad-btn { width: 100% !important; height: 100% !important; min-height: 0 !important; }
+    .mobile-pad #pad-down { grid-column: 2 !important; }
+    .mobile-pad .pad-handle { flex: 0 0 16px !important; margin: 0 !important; padding: 1px 0 0 0 !important; }
+    body.guide-active .mobile-pad { visibility: visible !important; }
+    body.pad-collapsed .mobile-pad { display: none !important; }
+    body.guide-active #guide-bar #guide-controls { grid-auto-flow: column; }
+    body.guide-active #guide-bar #guide-choices { grid-auto-flow: row; grid-template-columns: 1fr; }
+}
+
+@media (min-width: 1025px) and (min-height: 601px) {
+    #game-screen.active {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        height: 100% !important;
+        overflow: hidden !important;
+    }
+    body.guide-active #game-screen.active { grid-template-columns: 264px 1fr !important; }
+    body.guide-active #guide-bar.guide-modal {
+        grid-column: 1; grid-row: 1;
+        margin: 16px 0 16px 16px;
+        padding: 12px;
+        overflow-y: auto !important;
+        min-height: 0;
+    }
+    .game-layout { grid-column: 1; grid-row: 1; min-width: 0 !important; min-height: 0 !important; height: 100% !important; }
+    body.guide-active .game-layout { grid-column: 2; }
+    .board-container { min-width: 0 !important; min-height: 0 !important; overflow: hidden !important; }
+}
+
+/* Ajustes finos do redesenho: coluna de instrução em paisagem ocupa
+   a altura toda (texto no topo, controles embaixo) e o pad fica
+   sempre visível na faixa dele, também nos passos de leitura. */
+@media (orientation: landscape) and (max-height: 600px) {
+    body.guide-active #guide-bar.guide-modal { align-self: stretch !important; }
+    body.guide-active #guide-bar #guide-controls { margin-top: auto; }
+}
+@media (min-width: 1025px) and (min-height: 601px) {
+    body.guide-active #guide-bar.guide-modal { align-self: stretch !important; }
+    body.guide-active #guide-bar #guide-controls { margin-top: auto; }
+}
+body.guide-active .mobile-pad { visibility: visible !important; }
+
+/* v1.10 HUD: valores nunca estouram o campo (reporte do Galaxy).
+   "30 / 30" cabia raspando na emulação e cortava no aparelho com
+   fonte fallback mais larga. Correção em camadas: valor sem espaços
+   ("30/30", game.js), colunas ponderadas pelo conteúdo (pontos de
+   6 dígitos e peças ganham largura; meta/mult cedem), valor sem
+   quebra e sem letter-spacing, rótulo curto (MULT). */
+.stats-sidebar .panel { min-width: 0 !important; }
+.stats-sidebar .stat-value {
+    white-space: nowrap !important;
+    letter-spacing: 0 !important;
+    max-width: 100% !important;
+}
+.stats-sidebar .panel-header { min-width: 0 !important; }
+.stats-sidebar h3 {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    min-width: 0 !important;
+}
+@media (max-width: 1024px) and (orientation: portrait) {
+    .stats-sidebar {
+        grid-template-columns: 1.3fr 0.8fr 1.05fr 0.85fr !important;
+    }
+    .stats-sidebar .stat-value { font-size: 15px !important; }
+    .stats-sidebar .panel { padding: 5px 3px !important; }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+    .stats-sidebar .stat-value { font-size: 13.5px !important; }
+    .stats-sidebar h3 { font-size: 7px !important; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+    .stats-sidebar .stat-value { font-size: 16px !important; }
+}
+
+/* Vida extra: diagnóstico discreto sob o botão (carregando /
+   indisponível + motivo/código), em vez de botão morto sem explicação. */
+#rewarded-offer .rewarded-status {
+    margin: -4px 0 10px;
+    font-size: 11px;
+    line-height: 1.4;
+    opacity: 0.75;
+    min-height: 15px;
+}

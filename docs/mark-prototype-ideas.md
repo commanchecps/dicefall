@@ -351,3 +351,63 @@ errada com dica via flick, giro retrato→paisagem→retrato, 360×740,
 sem erros JS), prints + GIF em `qa-guia-v2/`. APK v1.9
 (versionCode 10, IDs reais do AdMob, ícone escolhido) para teste no
 Galaxy; nada enviado ao Play Console (v1.7 em revisão).
+
+## v1.10 — tutorial: foco amarelo, modal fora da linha, pad normal
+Feedback do aparelho: foco branco indistinguível, modal atrapalhando ver
+a linha e pad do guia deformado (◀/▶ em fileiras diferentes). Agora o
+foco/alerta é amarelo #FFD40F (tom da pele do avatar do Mark, única cor
+além de preto/branco), cintilando de 0 a 100% em ciclo de 1,2s
+(reduced-motion: estático), aplicado ao elemento explicado, peça, alvo,
+fantasma do passo 5, botão a tocar, fórmula e aviso SEM ELO (jogo todo).
+Passos de ação sobre o tabuleiro mostram a instrução no topo, sobre o
+HUD, com o pad normal idêntico ao da partida (◀ DROP ▶ na mesma
+fileira); leitura/pausa mantêm o modal embaixo. Auditoria passo a passo
+com geometria (modal × tabuleiro/alvo/linha/foco = zero) em
+qa-guia-v3/AUDITORIA.md. QA: harness 14/14, emulado 60/60.
+Auditoria de gameplay na mesma rodada: 6 runs jogadas pela interface
+(3 normal, 3 calmo) + simulação de 2000 runs. Emb.1 acolhedor, emb.2 é
+a parede (0/3 no normal, 51,6% no robô) e Mult empilhado explode
+barato demais (738/612/931). Ajustes: emb.2 com 29 peças, Dobrador
+uncommon (4 moedas), Triplicador rare (7 moedas); pós-ajuste a
+simulação dá 71,8%/54,7%/34,0% e 13,4% de runs completas.
+Rechecagem após teste no aparelho ("passo 3: não consigo ver o alvo
+amarelo"): o alvo era tracejado fino com alfa indo a 0 no vale da
+cintilação e sumia. Agora todo alvo/fantasma tem forma com piso de
+visibilidade — preenchimento translúcido (alfa ≥0,30), contorno grosso
+contínuo (≥0,85), seta sólida maior (≥0,90); a cintilação 0–100% vive
+no brilho externo, e o foco DOM tem outline mínimo 0,55. Prova no
+vale (pulse=0 congelado): prints vale-*.png, pixels amarelos no alvo
+100% nos passos 3/6/8/10 e paisagem, 61,7% no 4, 93,3% no fantasma.
+Rechecagem criteriosa dos 16 passos corrigiu ainda: preenchimento não
+lava os números da peça (passo 4), destaque do pad segue a jogada
+(seta até alinhar, DROP só sobre o alvo) e texto do fantasma. QA:
+harness 14/14, emulado 60/60, vale 8/8.
+
+## Tutorial: zonas reservadas (v1.10, pós-print do Galaxy)
+
+Print real de Thiago (passo 10) mostrou o tabuleiro atrás do pad e o
+modal sobre o HUD. O guia deixou de ser modal flutuante: faixa de
+instrução em fluxo no topo (retrato) ou coluna lateral (paisagem),
+HUD compacto, tabuleiro dimensionado pela zona via container queries
+(10×20 sempre visível) e pad em faixa reservada de 168px. Partida
+normal corrigida junto. QA qa-guia-v4 66/66 na proporção real dele
+(412×893) com prova de interseção zero entre zonas.
+
+## HUD e vida extra (v1.10, pós-teste no Galaxy)
+
+Dois reportes de Thiago no aparelho: (1) contador de peças não cabia
+no campo em retrato — "30 / 30" cabia raspando na emulação e cortava
+com fonte fallback mais larga; virou "30/30", colunas do HUD
+ponderadas pelo conteúdo (pontos/peças mais largas), valor sem quebra
+nem letter-spacing, rótulo MULT curto, % da meta com teto 999 e mult
+≥100 sem decimal. Auditado com valores extremos (012345, meta 380,
+30/40, 30.0x) em 412×893, 360×740 e paisagem. (2) Anúncio da vida
+extra não acionava — a ponte fazia preload único sem retry: se a
+primeira carga falhasse (sem fill em unidade nova/veiculação
+limitada/rede), o botão ficava desabilitado para sempre e sem
+explicação. Agora retry com backoff 5→15→30→60s, preload forçado ao
+abrir a oferta e ao voltar ao app, botão nunca morto (vira "tentar
+carregar"), linha de diagnóstico com motivo e código do SDK
+(2 rede, 3 sem fill...) e status sondável pelo JS. Total de peças
+passa a incluir o +5 da vida extra (ex.: 4/35 após spawn). QA
+qa-hud-ads 11/11 com bridge mockado (oferta→retry→pronto→reward→+5).

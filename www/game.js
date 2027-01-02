@@ -89,7 +89,7 @@ let hasHeldThisTurn = false;
 
 const SHUFFLES = [
     { key: 'shuffle1', target: 85, pieces: 30 },
-    { key: 'shuffle2', target: 170, pieces: 28 },
+    { key: 'shuffle2', target: 170, pieces: 29 },
     { key: 'shuffleFinal', target: 380, pieces: 26 }
 ];
 
@@ -160,7 +160,7 @@ const LANG = {
         score: '🏆 PONTOS',
         target: '🎯 META',
         pieces: '🎲 PEÇAS',
-        mult: '⚡ MULTIPLICADOR',
+        mult: '⚡ MULT',
         chips: 'CHIPS',
         shuffle1: '1º EMBARALHAMENTO',
         shuffle2: '2º EMBARALHAMENTO',
@@ -219,7 +219,7 @@ const LANG = {
         score: '🏆 SCORE',
         target: '🎯 TARGET',
         pieces: '🎲 PIECES',
-        mult: '⚡ MULTIPLIER',
+        mult: '⚡ MULT',
         chips: 'CHIPS',
         shuffle1: '1ST SHUFFLE',
         shuffle2: '2ND SHUFFLE',
@@ -290,12 +290,67 @@ let rewardedUsedThisRun = 0;
 let rewardedPending = false; // oferta na tela, run ainda não encerrada
 let rewardedAdReady = false;
 let rewardedShowing = false;
+let rewardedStatus = 'idle'; // idle|loading|ready|unavailable|consent|failed|showing
+let rewardedErrorCode = null;
+let rewardedErrorMsg = '';
+let rewardedBonusPieces = 0; // +5 da vida extra entram no total exibido
+let rewardedPollTimer = null;
 
 function rewardedBridge() {
     return (typeof window !== 'undefined' && window.DicefallAds) ? window.DicefallAds : null;
 }
 function canOfferRewarded() {
     return !!rewardedBridge() && rewardedUsedThisRun < REWARDED_CONFIG.maxPerRun;
+}
+function rewardedStatusText(en) {
+    if (rewardedShowing) return '';
+    if (rewardedAdReady) return en ? 'Ad ready.' : 'Anúncio pronto.';
+    if (rewardedStatus === 'loading')
+        return en ? 'Loading ad… retrying automatically.' : 'Carregando anúncio… tentando de novo automaticamente.';
+    if (rewardedStatus === 'consent')
+        return en ? 'Ad unavailable: consent not granted yet. Tap to retry.'
+                  : 'Anúncio indisponível: consentimento ainda não concedido. Toque para tentar de novo.';
+    if (rewardedStatus === 'unavailable' || rewardedStatus === 'failed') {
+        const why = rewardedErrorCode === 3 ? (en ? 'no ad to show right now' : 'sem anúncio para exibir agora')
+            : rewardedErrorCode === 2 ? (en ? 'network error' : 'erro de rede')
+            : rewardedErrorCode === 1 ? (en ? 'invalid ad request' : 'pedido de anúncio inválido')
+            : (en ? 'ad service unavailable' : 'serviço de anúncios indisponível');
+        const code = rewardedErrorCode !== null && rewardedErrorCode !== undefined ? ` · cód. ${rewardedErrorCode}` : '';
+        return en ? `Ad unavailable (${why}${code}). Retrying automatically — or tap to retry now.`
+                  : `Anúncio indisponível (${why}${code}). Tentando de novo automaticamente — ou toque para tentar agora.`;
+    }
+    return en ? 'Checking ad availability…' : 'Verificando disponibilidade do anúncio…';
+}
+function requestRewardedLoad() {
+    const bridge = rewardedBridge();
+    if (!bridge) return;
+    if (rewardedStatus !== 'ready') rewardedStatus = 'loading';
+    try { if (bridge.requestRewarded) bridge.requestRewarded(); } catch (e) { /* status vem pelo callback/poll */ }
+    updateRewardedOfferUI();
+}
+function pollRewardedStatus() {
+    const bridge = rewardedBridge();
+    if (!bridge || !rewardedPending) return;
+    try {
+        if (bridge.getStatus) {
+            const st = String(bridge.getStatus() || '');
+            const parts = st.split(':');
+            if (parts[0]) rewardedStatus = parts[0];
+            rewardedErrorCode = parts[1] ? parseInt(parts[1], 10) : rewardedErrorCode;
+            rewardedAdReady = rewardedStatus === 'ready';
+        } else if (bridge.isReady) {
+            rewardedAdReady = !!bridge.isReady();
+            if (rewardedAdReady) rewardedStatus = 'ready';
+        }
+    } catch (e) { /* mantém último status conhecido */ }
+    updateRewardedOfferUI();
+}
+function startRewardedPolling() {
+    stopRewardedPolling();
+    rewardedPollTimer = setInterval(pollRewardedStatus, 2000);
+}
+function stopRewardedPolling() {
+    if (rewardedPollTimer) { clearInterval(rewardedPollTimer); rewardedPollTimer = null; }
 }
 function updateRewardedOfferUI() {
     const offer = document.getElementById('rewarded-offer');
@@ -304,7 +359,7 @@ function updateRewardedOfferUI() {
     offer.style.display = show ? 'block' : 'none';
     const menuBtn = document.getElementById('btn-defeat-menu');
     if (menuBtn) menuBtn.style.display = show ? 'none' : '';
-    if (!show) return;
+    if (!show) { stopRewardedPolling(); return; }
     const en = currentLang === 'en';
     const title = document.querySelector('#run-failed-screen .defeat-title-dramatic');
     if (title) title.innerText = en ? 'TARGET MISSED' : 'META NÃO ALCANÇADA';
@@ -312,17 +367,33 @@ function updateRewardedOfferUI() {
         ? `Target missed. Watch an optional ad to continue with +${REWARDED_CONFIG.rewardPieces} pieces?`
         : `Meta não alcançada. Assistir a um anúncio opcional para continuar com +${REWARDED_CONFIG.rewardPieces} peças?`;
     const watch = document.getElementById('btn-rewarded-watch');
+    // Botão NUNCA morto: sem anúncio pronto ele vira "tentar de novo"
+    // acionável; o diagnóstico fica na linha de status abaixo.
     watch.innerText = rewardedShowing
         ? (en ? 'SHOWING AD…' : 'EXIBINDO ANÚNCIO…')
         : rewardedAdReady
             ? (en ? `▶ WATCH AD: +${REWARDED_CONFIG.rewardPieces} PIECES` : `▶ ASSISTIR ANÚNCIO: +${REWARDED_CONFIG.rewardPieces} PEÇAS`)
-            : (en ? 'AD NOT AVAILABLE YET…' : 'ANÚNCIO AINDA INDISPONÍVEL…');
-    watch.disabled = !rewardedAdReady || rewardedShowing;
+            : rewardedStatus === 'loading'
+                ? (en ? '↻ LOADING AD… TAP TO RETRY' : '↻ CARREGANDO ANÚNCIO… TOQUE P/ TENTAR')
+                : (en ? '↻ RETRY LOADING AD' : '↻ TENTAR CARREGAR ANÚNCIO');
+    watch.disabled = rewardedShowing;
+    const statusEl = document.getElementById('rewarded-status');
+    if (statusEl) statusEl.innerText = rewardedStatusText(en);
     document.getElementById('btn-rewarded-decline').innerText = en ? 'NO, THANKS' : 'NÃO, OBRIGADO';
 }
 // Callbacks chamados pela ponte nativa (wrapper Android / Capacitor).
 window.onRewardedAdReady = function(ready) {
     rewardedAdReady = !!ready;
+    if (ready) { rewardedStatus = 'ready'; rewardedErrorCode = null; rewardedErrorMsg = ''; }
+    else if (rewardedStatus === 'ready') rewardedStatus = 'loading';
+    updateRewardedOfferUI();
+};
+// Diagnóstico da ponte nativa: status + código/mensagem do SDK.
+window.onRewardedAdStatus = function(status, code, message) {
+    rewardedStatus = status || rewardedStatus;
+    rewardedErrorCode = (code === undefined || code === null || code === '') ? rewardedErrorCode : code;
+    rewardedErrorMsg = message || '';
+    rewardedAdReady = rewardedStatus === 'ready';
     updateRewardedOfferUI();
 };
 window.onRewardedEarned = function() {
@@ -331,6 +402,8 @@ window.onRewardedEarned = function() {
     rewardedPending = false;
     rewardedShowing = false;
     rewardedAdReady = false;
+    rewardedStatus = 'loading'; // ponte já faz preload do próximo
+    rewardedBonusPieces += REWARDED_CONFIG.rewardPieces;
     piecesRemaining += REWARDED_CONFIG.rewardPieces;
     isGameOver = false;
     // Volta ao jogo SEM resetar tabuleiro/pontos/melhorias
@@ -348,9 +421,12 @@ window.onRewardedClosed = function(earned) {
     rewardedShowing = false;
     if (!earned) updateRewardedOfferUI(); // fechou antes: sem recompensa
 };
-window.onRewardedFailed = function() {
+window.onRewardedFailed = function(code, message) {
     rewardedShowing = false;
     rewardedAdReady = false;
+    rewardedStatus = 'unavailable';
+    if (code !== undefined && code !== null && code !== '') rewardedErrorCode = code;
+    rewardedErrorMsg = message || rewardedErrorMsg;
     updateRewardedOfferUI();
 };
 let shopOffers = [];
@@ -370,7 +446,7 @@ const ALL_UPGRADES = [
     // ========== COMMON — SCORE ==========
     { id: 'mult_plus1', name: { 'pt-BR': 'Dobrador', en: 'Doubler' }, 
       desc: { 'pt-BR': '+1 Mult', en: '+1 Mult' },
-      icon: '×2', tier: 'common', category: 'score',
+      icon: '×2', tier: 'uncommon', category: 'score',
       effect: (state) => { state.addMult += 1; },
       unlock: null
     },
@@ -416,7 +492,7 @@ const ALL_UPGRADES = [
     // ========== UNCOMMON — SCORE ==========
     { id: 'mult_plus2', name: { 'pt-BR': 'Triplicador', en: 'Tripler' },
       desc: { 'pt-BR': '+2 Mult', en: '+2 Mult' },
-      icon: '×3', tier: 'uncommon', category: 'score',
+      icon: '×3', tier: 'rare', category: 'score',
       effect: (state) => { state.addMult += 2; },
       unlock: { stat: 'runsPlayed', value: 3, desc: { 'pt-BR': 'Jogar 3 runs', en: 'Play 3 runs' } }
     },
@@ -1069,11 +1145,13 @@ function initButtonListeners() {
     const rewardedWatch = document.getElementById('btn-rewarded-watch');
     if (rewardedWatch) rewardedWatch.addEventListener('click', () => {
         const bridge = rewardedBridge();
-        if (!bridge || !rewardedAdReady || rewardedShowing) return;
+        if (!bridge || rewardedShowing) return;
+        if (!rewardedAdReady) { requestRewardedLoad(); return; } // tentar de novo, nunca botão morto
         rewardedShowing = true;
+        rewardedStatus = 'showing';
         updateRewardedOfferUI();
         try { bridge.showRewarded(); }
-        catch (e) { rewardedShowing = false; rewardedAdReady = false; updateRewardedOfferUI(); }
+        catch (e) { rewardedShowing = false; rewardedAdReady = false; rewardedStatus = 'unavailable'; updateRewardedOfferUI(); }
     });
     const rewardedDecline = document.getElementById('btn-rewarded-decline');
     if (rewardedDecline) rewardedDecline.addEventListener('click', () => {
@@ -1451,6 +1529,7 @@ function startNewRun() {
     lastCoinsEarned = 0;
     rewardedUsedThisRun = 0;
     rewardedPending = false;
+    rewardedBonusPieces = 0;
     currentShuffle = 0;
     
     showScreen('shuffleIntro');
@@ -1490,6 +1569,7 @@ function showShuffleIntro() {
 function startShuffleGameplay() {
     resetBoard();
     shuffleScore = 0;
+    rewardedBonusPieces = 0;
     piecesRemaining = SHUFFLES[currentShuffle].pieces + runState.bonusPieces;
     
     runState.recycleUsesLeft = runState.recycleUses;
@@ -1546,16 +1626,19 @@ function updateHUD() {
     document.getElementById('val-score').innerHTML = formatScoreHTML(shuffleScore);
     document.getElementById('val-target').innerText = SHUFFLES[currentShuffle].target;
     
-    const totalPieces = SHUFFLES[currentShuffle].pieces + (runState.bonusPieces || 0);
+    const totalPieces = SHUFFLES[currentShuffle].pieces + (runState.bonusPieces || 0) + rewardedBonusPieces;
+    // Sem espaços ao redor da barra: "30/30" cabe no campo em retrato
+    // mesmo com fonte fallback mais larga que a JetBrains Mono.
     document.getElementById('val-pieces').innerText = (typeof guideActive !== 'undefined' && guideActive)
-        ? `${piecesRemaining}` : `${piecesRemaining} / ${totalPieces}`;
-    
+        ? `${piecesRemaining}` : `${piecesRemaining}/${totalPieces}`;
+
     const totalMult = (1 + runState.addMult) * runState.multMult;
-    document.getElementById('val-mult').innerText = totalMult.toFixed(1) + 'x';
+    document.getElementById('val-mult').innerText =
+        (totalMult >= 100 ? Math.round(totalMult) : totalMult.toFixed(1)) + 'x';
     
     // Target progress bar and percentage text
     const progress = Math.min(100, (shuffleScore / SHUFFLES[currentShuffle].target) * 100);
-    const pctValue = Math.floor((shuffleScore / SHUFFLES[currentShuffle].target) * 100);
+    const pctValue = Math.min(999, Math.floor((shuffleScore / SHUFFLES[currentShuffle].target) * 100));
     const pctElement = document.getElementById('val-target-pct');
     if (pctElement) pctElement.innerText = `${pctValue}%`;
     document.getElementById('target-progress').style.width = `${progress}%`;
@@ -2346,8 +2429,11 @@ function checkShuffleEnd() {
         // (estatísticas só contam se ele recusar ou falhar de novo).
         rewardedPending = true;
         try { rewardedAdReady = !!rewardedBridge().isReady(); } catch (e) { rewardedAdReady = false; }
+        rewardedStatus = rewardedAdReady ? 'ready' : 'loading';
         showScreen('runFailed');
         updateRewardedOfferUI();
+        if (!rewardedAdReady) requestRewardedLoad(); // preload/retry imediato ao ofertar
+        startRewardedPolling(); // status mesmo se um callback se perder
     } else {
         // Failed target score. Run ended.
         endRun(false);
@@ -2753,7 +2839,7 @@ function drawLandingGhost() {
     // Aviso: linhas que fecham sem nenhum elo ganham hachura
     if (info.fullRows.length > 0 && !info.hasLink) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.strokeStyle = 'rgba(255, 212, 15, 0.75)'; // amarelo de alerta #FFD40F
         ctx.lineWidth = 2;
         for (const r of info.fullRows) {
             const y = r * BLOCK_SIZE;
@@ -2779,10 +2865,10 @@ function drawLandingGhost() {
         const x = (COLS * BLOCK_SIZE - w) / 2;
         ctx.fillStyle = '#000000';
         ctx.fillRect(x, 6, w, 22);
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = '#FFD40F';
         ctx.lineWidth = 2;
         ctx.strokeRect(x, 6, w, 22);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#FFD40F';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, COLS * BLOCK_SIZE / 2, 18);
@@ -2793,9 +2879,15 @@ function drawLandingGhost() {
     if (info.ghostY === currentPiece.y) return;
     ctx.save();
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1.5;
+    const guideGhost = typeof guideActive !== 'undefined' && guideActive && GUIDE_STEPS[guideStep] && GUIDE_STEPS[guideStep].id === 'ghostNext';
+    const reducedG = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pulseG = reducedG ? 1 : 0.5 - 0.5 * Math.cos(performance.now() / 1200 * Math.PI * 2);
+    // No guia, o fantasma amarelo também tem piso de visibilidade:
+    // a forma nunca some no vale da cintilação.
+    ctx.strokeStyle = guideGhost ? `rgba(255, 212, 15, ${0.70 + 0.30 * pulseG})` : 'rgba(255, 255, 255, 0.8)';
+    if (guideGhost) ctx.lineWidth = 2.5;
+    ctx.fillStyle = guideGhost ? `rgba(255, 212, 15, ${0.22 + 0.25 * pulseG})` : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = guideGhost ? 2.5 : 1.5;
     for (let r = 0; r < currentPiece.matrix.length; r++) {
         for (let c = 0; c < currentPiece.matrix[r].length; c++) {
             if (currentPiece.matrix[r][c] !== null) {
@@ -3077,50 +3169,50 @@ let guideDomCounter = 0;
 
 const GUIDE_STEPS = [
     { id: 'objective', setup: 'emptyO', action: 'next', hl: '.target-panel', score: 0, pieces: 6,
-      pt: ['Objetivo', 'Cada embaralhamento tem uma META de pontos e um número limitado de peças. Aqui a meta é 85 pontos com 6 peças de treino. Bata a meta antes de as peças acabarem!'],
-      en: ['Goal', 'Each shuffle has a score TARGET and a limited number of pieces. Here the target is 85 points with 6 training pieces. Reach it before you run out of pieces!'] },
+      pt: ['Objetivo', 'META de 85 pontos, 6 peças de treino. Bata a meta antes de as peças acabarem!'],
+      en: ['Goal', 'TARGET: 85 points, 6 training pieces. Reach it before you run out of pieces!'] },
     { id: 'anatomy', setup: 'emptyO', action: 'next', hl: '#board-canvas', score: 0, pieces: 6,
-      pt: ['A peça', 'É uma peça de Tetris feita de dois dominós: cada bloco tem um número de 1 a 6. Repare nos contornos: eles mostram quais blocos formam cada dominó (5|3 em cima, 5|3 embaixo).'],
-      en: ['The piece', 'It is a Tetris piece made of two dominoes: each block has a number from 1 to 6. The outlines show which blocks form each domino (5|3 on top, 5|3 below).'] },
+      pt: ['A peça', 'Peça de Tetris feita de dois dominós (5|3 e 5|3). Cada bloco vale de 1 a 6.'],
+      en: ['The piece', 'A Tetris piece made of two dominoes (5|3 and 5|3). Each block is worth 1 to 6.'] },
     { id: 'move', setup: 'emptyO', action: 'move', hl: '#board-canvas', score: 0, pieces: 6, targetX: 7, target: { x: 7, y: 18, w: 2, h: 2 },
-      pt: ['Mover', 'Deslize o dedo para a DIREITA sobre o tabuleiro (ou use ◀ ▶ do pad) até a peça ficar sobre o alvo tracejado. No guia a peça não cai sozinha: posicione sem pressa.'],
-      en: ['Move', 'Slide your finger RIGHT on the board (or use the pad ◀ ▶) until the piece is over the dashed target. In the guide the piece never falls on its own: take your time.'] },
+      pt: ['Mover', 'Deslize para a DIREITA (ou ▶ do pad) até a peça ficar sobre o alvo amarelo. Sem pressa: aqui ela não cai sozinha.'],
+      en: ['Move', 'Slide RIGHT (or pad ▶) until the piece is over the yellow target. No rush: it never falls on its own here.'] },
     { id: 'rotate', setup: 'rotate', action: 'rotate', hl: '#board-canvas', score: 0, pieces: 6, target: { x: 3, y: 2, w: 3, h: 3 },
       pt: ['Girar', 'Toque curto no tabuleiro gira a peça (ou ↷ do pad). Gire esta peça T uma vez e veja os números acompanharem o giro.'],
       en: ['Rotate', 'A short tap on the board rotates the piece (or the pad ↷). Rotate this T piece once and watch the numbers turn with it.'] },
     { id: 'ghostNext', setup: 'emptyO', action: 'next', hl: '.next-panel', score: 0, pieces: 6,
-      pt: ['Fantasma e próxima', 'O contorno tracejado no fundo é o FANTASMA: onde a peça vai pousar se você soltar agora. No painel PRÓXIMA você vê a peça que vem depois — planeje as duas juntas.'],
-      en: ['Ghost and next', 'The dashed outline at the bottom is the GHOST: where the piece will land if you drop it now. The NEXT panel shows the upcoming piece — plan both together.'] },
+      pt: ['Fantasma e próxima', 'O destaque amarelo no fundo é o FANTASMA: onde a peça pousa se soltar agora. PRÓXIMA mostra a peça seguinte.'],
+      en: ['Ghost and next', 'The yellow highlight at the bottom is the GHOST: where the piece lands if dropped now. NEXT shows the upcoming piece.'] },
     { id: 'dropLink', setup: 'link', action: 'drop', hl: '#board-canvas', score: 0, pieces: 5, targetX: 8, target: { x: 8, y: 18, w: 2, h: 2 },
-      pt: ['Elo!', 'A linha de baixo está quase completa: 6 6 5 5 4 4 3 3. Mova a peça 6|6 até o alvo e solte (flick para baixo ou DROP). Números iguais lado a lado formam ELOS — é isso que pontua.'],
-      en: ['Link!', 'The bottom line is almost complete: 6 6 5 5 4 4 3 3. Move the 6|6 piece to the target and drop it (flick down or DROP). Equal numbers side by side form LINKS — that is what scores.'] },
+      pt: ['Elo!', 'Linha de baixo: 6 6 5 5 4 4 3 3. Mova a peça 6|6 ao alvo e solte (DROP). Números iguais lado a lado = ELOS, e elo pontua.'],
+      en: ['Link!', 'Bottom line: 6 6 5 5 4 4 3 3. Move the 6|6 piece to the target and drop it. Equal neighbors = LINKS, and links score.'] },
     { id: 'scoring', setup: 'scoring', action: 'next', hl: '.score-panel', score: 48, pieces: 4, formula: '48 CHIPS × 1.0 MULT = +48',
-      pt: ['Pontuação', 'Os blocos dos elos somaram 6+6+5+5+4+4+3+3+6+6 = 48 CHIPS. Pontos = Chips × Mult (aqui 48 × 1.0 = +48) e a linha limpou. Upgrades aumentam Chips e Mult nas próximas rodadas.'],
-      en: ['Scoring', 'The linked blocks added up to 6+6+5+5+4+4+3+3+6+6 = 48 CHIPS. Points = Chips × Mult (here 48 × 1.0 = +48) and the line cleared. Upgrades raise Chips and Mult in later rounds.'] },
+      pt: ['Pontuação', 'Elos somaram 48 CHIPS. Pontos = Chips × Mult: 48 × 1.0 = +48, e a linha limpou.'],
+      en: ['Scoring', 'Links added up to 48 CHIPS. Points = Chips × Mult: 48 × 1.0 = +48, and the line cleared.'] },
     { id: 'noLink', setup: 'nolink', action: 'drop', hl: '#board-canvas', score: 48, pieces: 4, targetX: 8, target: { x: 8, y: 18, w: 2, h: 2 },
-      pt: ['SEM ELO!', 'Agora a linha é 1 2 3 4 5 6 1 2 e a peça é 3|4: nenhum número igual encosta. Mova até o alvo, repare no aviso SEM ELO e na hachura, e solte mesmo assim para ver o que acontece.'],
-      en: ['NO LINK!', 'Now the line is 1 2 3 4 5 6 1 2 and the piece is 3|4: no equal numbers touch. Move to the target, notice the NO LINK warning and hatching, and drop it anyway to see what happens.'] },
+      pt: ['SEM ELO!', 'Linha 1 2 3 4 5 6 1 2, peça 3|4: nenhum igual encosta. Mova ao alvo, veja o aviso SEM ELO e solte mesmo assim.'],
+      en: ['NO LINK!', 'Line 1 2 3 4 5 6 1 2, piece 3|4: no equals touch. Move to the target, notice NO LINK, and drop it anyway.'] },
     { id: 'noLinkResult', setup: 'scoring', action: 'next', hl: '.score-panel', score: 48, pieces: 3,
-      pt: ['Zero pontos', 'A linha limpou valendo 0: sem elo, sem pontos — e a peça foi gasta. No embaralhamento final (chefão) é pior: a linha sem elo fica TRAVADA no tabuleiro. Sempre confira o fantasma antes de soltar!'],
-      en: ['Zero points', 'The line cleared for 0: no link, no points — and the piece was spent. In the final shuffle (boss) it is worse: a line without a link stays LOCKED on the board. Always check the ghost before dropping!'] },
+      pt: ['Zero pontos', 'Linha limpou valendo 0: sem elo, sem pontos. No chefão final, ela fica TRAVADA. Confira o fantasma antes de soltar!'],
+      en: ['Zero points', 'The line cleared for 0: no link, no points. In the final boss it stays LOCKED. Check the ghost before dropping!'] },
     { id: 'dropLink2', setup: 'link', action: 'drop', hl: '#board-canvas', score: 48, pieces: 3, targetX: 8, target: { x: 8, y: 18, w: 2, h: 2 },
       pt: ['Bater a meta', 'Outra linha pronta para elo. Mova a peça 6|6 ao alvo e solte: +48 pontos e a meta de 85 é batida.'],
       en: ['Beat the target', 'Another line ready to link. Move the 6|6 piece to the target and drop it: +48 points and the 85 target is beaten.'] },
     { id: 'piecesMeta', setup: 'emptyO', action: 'next', hl: '.pieces-panel', score: 96, pieces: 2,
-      pt: ['Meta batida!', '96 de 85 pontos. Repare no contador de PEÇAS: ele diminui a cada peça nova que entra. Se as peças acabarem antes da meta, a run termina — por isso cada jogada conta.'],
-      en: ['Target beaten!', '96 of 85 points. Watch the PIECES counter: it drops with every new piece. If pieces run out before the target, the run ends — every move counts.'] },
+      pt: ['Meta batida!', '96 de 85! O contador de PEÇAS cai a cada peça nova. Se acabarem antes da meta, a run termina.'],
+      en: ['Target beaten!', '96 of 85! The PIECES counter drops with each new piece. Run out before the target and the run ends.'] },
     { id: 'pause', setup: 'emptyO', action: 'pause', hl: '#btn-pause', score: 96, pieces: 2,
-      pt: ['Pausa', 'Toque em ❚❚ PAUSAR. A tela fica totalmente escondida, para ninguém pausar e estudar o tabuleiro. Depois toque em CONTINUAR para voltar ao guia.'],
-      en: ['Pause', 'Tap ❚❚ PAUSE. The screen is fully hidden, so nobody can pause and study the board. Then tap RESUME to return to the guide.'] },
+      pt: ['Pausa', 'Toque em ❚❚ PAUSAR: a tela fica escondida. Depois, CONTINUAR volta ao guia.'],
+      en: ['Pause', 'Tap ❚❚ PAUSE: the screen hides completely. Then RESUME returns to the guide.'] },
     { id: 'upgrade', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2, formula: '+4 MOEDAS',
-      pt: ['Fim do embaralhamento', 'Meta batida rende moedas: 4 de base + 1 a cada 20 pontos acima da meta (aqui +4). E você escolhe 1 melhoria grátis. Escolha uma (simulação, não afeta sua run):'],
-      en: ['End of shuffle', 'Beating the target earns coins: 4 base + 1 per 20 points above target (+4 here). And you pick 1 free upgrade. Choose one (simulation, your run is untouched):'] },
+      pt: ['Fim do embaralhamento', 'Meta batida rende moedas (+4 aqui) e 1 melhoria grátis. Escolha uma (simulação):'],
+      en: ['End of shuffle', 'Beating the target earns coins (+4 here) and 1 free upgrade. Pick one (simulation):'] },
     { id: 'shop', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2, formula: 'SALDO: 4 MOEDAS',
-      pt: ['Lojinha', 'Depois da melhoria grátis vem a lojinha: compre melhorias extras com moedas, re-role as ofertas por 1 moeda ou continue guardando. Experimente:'],
-      en: ['Shop', 'After the free upgrade comes the shop: buy extra upgrades with coins, reroll offers for 1 coin, or continue saving. Try it:'] },
+      pt: ['Lojinha', 'Na lojinha, compre melhorias com moedas ou guarde. Experimente:'],
+      en: ['Shop', 'In the shop, buy upgrades with coins or save them. Try it:'] },
     { id: 'extraLife', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2,
-      pt: ['Vida extra (opcional)', 'Se um dia faltar pouco para a meta, o jogo oferece continuar com +5 peças assistindo a um anúncio — só se você quiser, uma vez por run, sem banner nem interrupção. Aqui é só simulação, nenhum anúncio real.'],
-      en: ['Extra life (optional)', 'If you ever fall just short of the target, the game offers +5 pieces for watching an ad — only if you want, once per run, no banners or interruptions. This is only a simulation, no real ad.'] },
+      pt: ['Vida extra (opcional)', 'Faltou pouco pra meta? Dá pra continuar com +5 peças vendo um anúncio, só se quiser, 1× por run. Aqui é simulação.'],
+      en: ['Extra life (optional)', 'Just short of the target? Continue with +5 pieces by watching an ad, only if you want, once per run. Simulation only.'] },
     { id: 'finish', setup: 'emptyO', action: 'choice', hl: '#guide-bar', score: 96, pieces: 2,
       pt: ['Você já sabe jogar!', 'Meta, peças de dominó, mover, girar, fantasma, elo, SEM ELO, Chips × Mult, peças restantes, pausa, moedas, melhorias, lojinha e vida extra. Boa run!'],
       en: ['You know how to play!', 'Target, domino pieces, moving, rotating, ghost, links, NO LINK, Chips × Mult, remaining pieces, pause, coins, upgrades, shop and extra life. Good run!'] }
@@ -3207,8 +3299,9 @@ function renderGuideBar() {
     const bar = document.getElementById('guide-bar');
     if (!bar) return;
     bar.style.display = guideActive ? '' : 'none';
-    if (!guideActive) document.body.classList.remove('guide-action');
+    if (!guideActive) { document.body.classList.remove('guide-action'); document.body.classList.remove('guide-top-step'); }
     document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
+    document.querySelectorAll('.guide-cta').forEach(el => el.classList.remove('guide-cta'));
     if (!guideActive) return;
     const step = GUIDE_STEPS[guideStep];
     const [title, instruction] = guideTexts(step);
@@ -3218,6 +3311,11 @@ function renderGuideBar() {
     const isAction = ['move', 'rotate', 'drop', 'pause'].includes(step.action);
     bar.classList.toggle('guide-compact', isAction);
     bar.classList.toggle('guide-expanded', !isAction);
+    // v2.0: ação sobre o tabuleiro (mover/girar/soltar) -> instrução
+    // no TOPO, sobre o HUD, longe da linha/alvo/peça; pad normal
+    // embaixo. Pausa e leitura -> modal embaixo, sobre a faixa do pad.
+    bar.classList.toggle('guide-top', ['move', 'rotate', 'drop'].includes(step.action));
+    document.body.classList.toggle('guide-top-step', ['move', 'rotate', 'drop'].includes(step.action));
     const hlLeft = ['.target-panel', '.score-panel', '.pieces-panel', '.mult-panel'].includes(step.hl);
     bar.classList.toggle('guide-side-right', hlLeft);
     bar.classList.toggle('guide-side-left', !hlLeft);
@@ -3275,10 +3373,17 @@ function renderGuideBar() {
     document.getElementById('btn-guide-next').innerText = en ? 'CONTINUE ▶' : 'CONTINUAR ▶';
     document.getElementById('btn-guide-exit').innerText = isAction ? '✕' : (en ? 'EXIT ✕' : 'SAIR ✕');
     document.getElementById('btn-guide-exit').title = en ? 'Exit' : 'Sair';
-    if (step.hl) {
+    if (step.hl && step.hl !== '#guide-bar' && step.hl !== '#board-canvas') {
         const el = document.querySelector(step.hl);
         if (el) el.classList.add('guide-highlight');
     }
+    // Botão que deve ser tocado cintila em amarelo junto do foco.
+    // Nos passos de soltar, o destaque segue a jogada: seta na
+    // direção do alvo até alinhar, DROP só quando já está sobre ele.
+    const padHl = guidePadHighlight(step);
+    if (padHl) { const el = document.querySelector(padHl); if (el) el.classList.add('guide-highlight'); }
+    if (step.action === 'next') document.getElementById('btn-guide-next').classList.add('guide-cta');
+    document.querySelectorAll('.guide-choice').forEach(el => el.classList.add('guide-cta'));
 }
 
 function guideAdvance() {
@@ -3295,7 +3400,7 @@ function guideHint() {
     const step = GUIDE_STEPS[guideStep];
     const en = currentLang === 'en';
     guideHintText = step.action === 'drop'
-        ? (en ? 'Almost! Move the piece over the dashed target first.' : 'Quase! Primeiro mova a peça até o alvo tracejado.')
+        ? (en ? 'Almost! Move the piece over the yellow target first.' : 'Quase! Primeiro mova a peça até o alvo amarelo.')
         : (en ? 'Not yet — follow this step first.' : 'Ainda não — siga este passo primeiro.');
     renderGuideBar();
     const bar = document.getElementById('guide-bar');
@@ -3306,9 +3411,27 @@ function guideHint() {
     }
 }
 
+function guidePadHighlight(step) {
+    if (step.action === 'move') return '#pad-right';
+    if (step.action === 'rotate') return '#pad-rot-right';
+    if (step.action === 'drop' && currentPiece) {
+        if (currentPiece.x < step.targetX) return '#pad-right';
+        if (currentPiece.x > step.targetX) return '#pad-left';
+        return '#pad-drop';
+    }
+    return null;
+}
+
 function guideCheckProgress() {
     if (!guideActive || guideAdvancing) return;
     const step = GUIDE_STEPS[guideStep];
+    // Destaque do pad acompanha a posição da peça (seta → DROP).
+    if (step.action === 'drop') {
+        ['#pad-left', '#pad-right', '#pad-drop'].forEach(sel => {
+            const el = document.querySelector(sel);
+            if (el) el.classList.toggle('guide-highlight', sel === guidePadHighlight(step));
+        });
+    }
     const done = (step.action === 'move' && currentPiece && currentPiece.x === step.targetX) ||
                  (step.action === 'rotate' && guideRotated);
     if (!done) return;
@@ -3321,24 +3444,72 @@ function guideCheckProgress() {
 
 function drawGuideTarget() {
     const step = GUIDE_STEPS[guideStep];
-    if (!step || !step.target) return;
+    if (!step) return;
+    const reduced0 = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pulse0 = reduced0 ? 1 : 0.5 - 0.5 * Math.cos(performance.now() / 1200 * Math.PI * 2);
+    if ((['move', 'rotate', 'drop'].includes(step.action) || step.id === 'anatomy') && currentPiece) {
+        ctx.save();
+        // Piso de visibilidade: o contorno da peça nunca some por
+        // completo no vale da cintilação (feedback do passo 3).
+        ctx.strokeStyle = `rgba(255, 212, 15, ${0.55 + 0.45 * pulse0})`;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(currentPiece.x * BLOCK_SIZE - 3, currentPiece.y * BLOCK_SIZE - 3,
+            currentPiece.matrix[0].length * BLOCK_SIZE + 6, currentPiece.matrix.length * BLOCK_SIZE + 6);
+        ctx.restore();
+    }
+    if (!step.target) return;
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pulse = reduced ? 0.9 : 0.55 + 0.45 * Math.sin(performance.now() / 220);
+    // Amarelo #FFD40F (pele do avatar do Mark) cintilando num ciclo
+    // suave de 1,2s. A cintilação 0–100% vive no BRILHO externo;
+    // a FORMA do alvo tem piso de visibilidade e nunca desaparece
+    // (no aparelho, o tracejado fino sumia no vale — passo 3).
+    const pulse = reduced ? 1 : 0.5 - 0.5 * Math.cos(performance.now() / 1200 * Math.PI * 2);
     const t = step.target;
+    const tx = t.x * BLOCK_SIZE, ty = t.y * BLOCK_SIZE;
+    const tw = t.w * BLOCK_SIZE, th = t.h * BLOCK_SIZE;
     ctx.save();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${pulse})`;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([7, 5]);
-    ctx.strokeRect(t.x * BLOCK_SIZE + 2, t.y * BLOCK_SIZE + 2, t.w * BLOCK_SIZE - 4, t.h * BLOCK_SIZE - 4);
-    ctx.setLineDash([]);
-    // Seta animada apontando para o alvo
-    const bounce = reduced ? 0 : Math.sin(performance.now() / 220) * 5;
-    const cx = (t.x + t.w / 2) * BLOCK_SIZE;
-    const ay = Math.max(14, t.y * BLOCK_SIZE - 16 + bounce);
-    ctx.fillStyle = `rgba(255, 255, 255, ${pulse})`;
+    // 1) Preenchimento amarelo translúcido das células do alvo,
+    //    sempre perceptível (alfa mínimo 0,30 mesmo no vale). Células
+    //    ocupadas pela peça/tabuleiro ficam sem preenchimento para
+    //    não lavar os números (passo 4, alvo em volta da peça).
+    ctx.fillStyle = `rgba(255, 212, 15, ${0.30 + 0.30 * pulse})`;
+    for (let r = 0; r < t.h; r++) {
+        for (let c = 0; c < t.w; c++) {
+            const bx = t.x + c, by = t.y + r;
+            const onBoard = board[by] && board[by][bx];
+            const pr = currentPiece ? by - currentPiece.y : -1;
+            const pc = currentPiece ? bx - currentPiece.x : -1;
+            const onPiece = currentPiece && currentPiece.matrix[pr] && currentPiece.matrix[pr][pc];
+            if (!onBoard && !onPiece) ctx.fillRect(bx * BLOCK_SIZE + 1, by * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+        }
+    }
+    // Grade interna das células, para ler o tamanho da peça-alvo.
+    ctx.strokeStyle = `rgba(255, 212, 15, ${0.45 + 0.40 * pulse})`;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(cx - 9, ay - 12);
-    ctx.lineTo(cx + 9, ay - 12);
+    for (let i = 1; i < t.w; i++) { ctx.moveTo(tx + i * BLOCK_SIZE, ty + 2); ctx.lineTo(tx + i * BLOCK_SIZE, ty + th - 2); }
+    for (let i = 1; i < t.h; i++) { ctx.moveTo(tx + 2, ty + i * BLOCK_SIZE); ctx.lineTo(tx + tw - 2, ty + i * BLOCK_SIZE); }
+    ctx.stroke();
+    // 2) Brilho externo cintilando de 0 a 100% (o espírito do pedido).
+    ctx.strokeStyle = `rgba(255, 212, 15, ${pulse})`;
+    ctx.lineWidth = 9;
+    ctx.shadowColor = `rgba(255, 212, 15, ${pulse})`;
+    ctx.shadowBlur = 14 * pulse;
+    ctx.strokeRect(tx + 2, ty + 2, tw - 4, th - 4);
+    ctx.shadowBlur = 0;
+    // 3) Contorno grosso CONTÍNUO com piso alto de visibilidade.
+    ctx.strokeStyle = `rgba(255, 212, 15, ${0.85 + 0.15 * pulse})`;
+    ctx.lineWidth = 4;
+    ctx.setLineDash([]);
+    ctx.strokeRect(tx + 2, ty + 2, tw - 4, th - 4);
+    // 4) Seta maior e sólida apontando para o alvo, também com piso.
+    const bounce = reduced ? 0 : Math.sin(performance.now() / 1200 * Math.PI * 2) * 5;
+    const cx = (t.x + t.w / 2) * BLOCK_SIZE;
+    const ay = Math.max(24, t.y * BLOCK_SIZE - 8 + bounce);
+    ctx.fillStyle = `rgba(255, 212, 15, ${0.90 + 0.10 * pulse})`;
+    ctx.beginPath();
+    ctx.moveTo(cx - 14, ay - 20);
+    ctx.lineTo(cx + 14, ay - 20);
     ctx.lineTo(cx, ay + 2);
     ctx.closePath();
     ctx.fill();
@@ -3361,6 +3532,7 @@ function exitGuidedMode() {
     guidePendingClear = false;
     if (document.body && document.body.classList) document.body.classList.remove('guide-active');
     if (document.body && document.body.classList) document.body.classList.remove('guide-action');
+    document.body.classList.remove('guide-top-step');
     document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
     const bar = document.getElementById('guide-bar');
     if (bar) bar.style.display = 'none';
